@@ -1,0 +1,6 @@
+{
+  "name": "ESPN San Diego",
+  "description": "Scores, breaking news, standings, schedules, and team coverage exclusively for San Diego, California pro and college sports teams.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
