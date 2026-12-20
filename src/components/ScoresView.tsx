@@ -263,6 +263,7 @@ export function ScoresView({
                                 code={p.code}
                                 color={p.color}
                                 league={game.league}
+                                logoUrl={p.logoUrl}
                                 size="md"
                               />
                               <div className="min-w-0">

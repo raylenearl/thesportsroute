@@ -157,6 +157,7 @@ export function ScoreboardStrip({
                           code={game.away.code}
                           color={game.away.color}
                           league={game.league}
+                          logoUrl={game.away.logoUrl}
                           size="xs"
                         />
                         <span
@@ -179,6 +180,7 @@ export function ScoreboardStrip({
                           code={game.home.code}
                           color={game.home.color}
                           league={game.league}
+                          logoUrl={game.home.logoUrl}
                           size="xs"
                         />
                         <span

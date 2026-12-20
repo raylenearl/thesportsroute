@@ -7,6 +7,7 @@ interface TeamLogoProps {
   color: string;
   accentColor?: string;
   league?: LeagueId;
+  logoUrl?: string;
   size?: 'xs' | 'sm' | 'md' | 'lg' | 'xl';
 }
 
@@ -162,13 +163,15 @@ const LEAGUE_CODE_LOGOS: Partial<Record<Exclude<LeagueId, 'ALL'>, Record<string,
 export function getTeamLogoSrc(
   teamId?: TeamId,
   code?: string,
-  league?: LeagueId
+  league?: LeagueId,
+  logoUrl?: string
 ): string | undefined {
   if (teamId && TEAM_LOGO_PATHS[teamId]) return TEAM_LOGO_PATHS[teamId];
   if (league && league !== 'ALL' && code && LEAGUE_CODE_LOGOS[league]?.[code]) {
     return LEAGUE_CODE_LOGOS[league]![code];
   }
   if (code && OPPONENT_CODE_LOGOS[code]) return OPPONENT_CODE_LOGOS[code];
+  if (logoUrl && logoUrl.startsWith('https://a.espncdn.com/')) return logoUrl;
   return undefined;
 }
 
@@ -178,10 +181,11 @@ export function TeamLogo({
   color,
   accentColor = '#ffffff',
   league,
+  logoUrl,
   size = 'sm',
 }: TeamLogoProps) {
   const [failed, setFailed] = useState(false);
-  const src = getTeamLogoSrc(teamId, code, league);
+  const src = getTeamLogoSrc(teamId, code, league, logoUrl);
   const display = code.length > 4 ? code.slice(0, 3) : code;
   const sizeCls = SIZE_CLASSES[size];
 

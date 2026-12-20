@@ -1,6 +1,12 @@
 import express from 'express';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import {
+  defaultPeriodHeadersForLeague,
+  extractScoreboardTopPerformer,
+  parseEspnSummaryToBoxscore,
+} from './src/utils/boxscoreParser.ts';
+import type { LiveBoxscoreDetail } from './src/types.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -122,10 +128,27 @@ interface NormalizedParticipant {
   record: string;
   score: number | null;
   color: string;
+  logoUrl?: string;
   isSanDiego?: boolean;
   teamId?: string;
   lineScores?: (string | number)[];
 }
+
+// Strict allowlist for ESPN public summary JSON endpoints (no user-supplied URLs)
+const SUMMARY_ENDPOINTS: Record<LeagueCode, string> = {
+  NFL: 'https://site.api.espn.com/apis/site/v2/sports/football/nfl/summary',
+  NBA: 'https://site.api.espn.com/apis/site/v2/sports/basketball/nba/summary',
+  NHL: 'https://site.api.espn.com/apis/site/v2/sports/hockey/nhl/summary',
+  MLB: 'https://site.api.espn.com/apis/site/v2/sports/baseball/mlb/summary',
+  WNBA: 'https://site.api.espn.com/apis/site/v2/sports/basketball/wnba/summary',
+  EPL: 'https://site.api.espn.com/apis/site/v2/sports/soccer/eng.1/summary',
+  MLS: 'https://site.api.espn.com/apis/site/v2/sports/soccer/usa.1/summary',
+  NWSL: 'https://site.api.espn.com/apis/site/v2/sports/soccer/usa.nwsl/summary',
+  NCAAM: 'https://site.api.espn.com/apis/site/v2/sports/basketball/mens-college-basketball/summary',
+  NCAAW: 'https://site.api.espn.com/apis/site/v2/sports/basketball/womens-college-basketball/summary',
+  NCAAF: 'https://site.api.espn.com/apis/site/v2/sports/football/college-football/summary',
+  CFP: 'https://site.api.espn.com/apis/site/v2/sports/football/college-football/summary',
+};
 
 interface NormalizedGame {
   id: string;
@@ -165,6 +188,7 @@ interface NormalizedGame {
     line: string;
   };
   scope: 'local' | 'national';
+  externalEventId?: string;
 }
 
 interface LiveScoresPayload {
@@ -174,8 +198,19 @@ interface LiveScoresPayload {
 }
 
 const CACHE_TTL_MS = 30_000;
+const BOXSCORE_CACHE_TTL_MS = 20_000;
 let cachedPayload: { expiresAt: number; data: LiveScoresPayload } | null = null;
 let inFlightFetch: Promise<LiveScoresPayload> | null = null;
+const boxscoreCache = new Map<string, { expiresAt: number; data: LiveBoxscoreDetail }>();
+
+function safeEspnLogoUrl(raw: unknown): string | undefined {
+  if (typeof raw !== 'string') return undefined;
+  const trimmed = raw.trim();
+  if (trimmed.startsWith('https://a.espncdn.com/')) {
+    return trimmed.slice(0, 240);
+  }
+  return undefined;
+}
 
 function cleanText(value: unknown, maxLen: number, fallback = ''): string {
   if (typeof value !== 'string') return fallback;
@@ -252,25 +287,6 @@ function parseScore(raw: unknown, status: 'live' | 'final' | 'upcoming'): number
     return Number.isFinite(n) && n >= 0 && n <= 300 ? n : null;
   }
   return null;
-}
-
-function defaultPeriodHeaders(league: LeagueCode, count: number): string[] {
-  if (league === 'MLB') {
-    return Array.from({ length: Math.max(count, 9) }, (_, i) => String(i + 1));
-  }
-  if (league === 'NHL') {
-    const base = ['1', '2', '3'];
-    if (count > 3) base.push('OT');
-    return base;
-  }
-  if (league === 'NCAAM' || league === 'MLS' || league === 'NWSL' || league === 'EPL') {
-    const base = ['1H', '2H'];
-    if (count > 2) base.push('OT');
-    return base;
-  }
-  const base = ['1', '2', '3', '4'];
-  if (count > 4) base.push('OT');
-  return base;
 }
 
 async function fetchSourceGames(
@@ -387,7 +403,14 @@ async function fetchSourceGames(
             : `${awayName} (${awayRecord}) at ${homeName} (${homeRecord}) · ${timeLabel}.`);
 
       const eventIdRaw = cleanText(ev.id, 64, `${awayCode}-${homeCode}`).replace(/[^a-zA-Z0-9_-]/g, '');
+      const numericEventId = /^\d{4,15}$/.test(eventIdRaw) ? eventIdRaw : undefined;
       const scope: 'local' | 'national' = sanDiegoTeamId ? 'local' : source.defaultScope;
+      const extractedLeader = extractScoreboardTopPerformer(
+        comp,
+        awayCode,
+        homeCode,
+        homeSdId ? 'home' : awaySdId ? 'away' : undefined
+      );
 
       results.push({
         id: `live-${source.league.toLowerCase()}-${eventIdRaw}`,
@@ -409,6 +432,7 @@ async function fetchSourceGames(
           record: awayRecord,
           score: parseScore(awayComp.score, status),
           color: normalizeHexColor(awayTeam.color, '#2b2c2d'),
+          logoUrl: safeEspnLogoUrl(awayTeam.logo),
           isSanDiego: Boolean(awaySdId),
           teamId: awaySdId,
           lineScores: awayLines.length > 0 ? awayLines : undefined,
@@ -419,22 +443,24 @@ async function fetchSourceGames(
           record: homeRecord,
           score: parseScore(homeComp.score, status),
           color: normalizeHexColor(homeTeam.color, '#2b2c2d'),
+          logoUrl: safeEspnLogoUrl(homeTeam.logo),
           isSanDiego: Boolean(homeSdId),
           teamId: homeSdId,
           lineScores: homeLines.length > 0 ? homeLines : undefined,
         },
-        periodHeaders: defaultPeriodHeaders(
+        periodHeaders: defaultPeriodHeadersForLeague(
           source.league,
           Math.max(awayLines.length, homeLines.length)
         ),
         scoringPlays: [],
         statComparison: [],
-        topPerformer: {
-          name: status === 'upcoming' ? 'Matchup Watch' : `${homeCode} / ${awayCode}`,
+        topPerformer: extractedLeader ?? {
+          name: status === 'upcoming' ? `${awayCode} at ${homeCode}` : `${homeCode} vs ${awayCode}`,
           teamCode: sanDiegoTeamId ? (homeSdId ? homeCode : awayCode) : homeCode,
           line: rawStatusText,
         },
         scope,
+        externalEventId: numericEventId,
       });
     }
 
@@ -499,6 +525,59 @@ async function startServer() {
         games: [],
         teamRecords: {},
       });
+    }
+  });
+
+  app.get('/api/boxscore', async (req, res) => {
+    const rawLeague = typeof req.query.league === 'string' ? req.query.league.toUpperCase().trim() : '';
+    const rawEventId = typeof req.query.eventId === 'string' ? req.query.eventId.trim() : '';
+
+    if (!(rawLeague in SUMMARY_ENDPOINTS) || !/^\d{4,15}$/.test(rawEventId)) {
+      res.status(400).json({ error: 'Invalid league or eventId' });
+      return;
+    }
+
+    const league = rawLeague as LeagueCode;
+    const cacheKey = `${league}:${rawEventId}`;
+    const now = Date.now();
+    const cached = boxscoreCache.get(cacheKey);
+    if (cached && cached.expiresAt > now) {
+      res.setHeader('Cache-Control', 'public, max-age=20');
+      res.json(cached.data);
+      return;
+    }
+
+    try {
+      const endpoint = `${SUMMARY_ENDPOINTS[league]}?event=${encodeURIComponent(rawEventId)}`;
+      const upstream = await fetch(endpoint, {
+        headers: {
+          Accept: 'application/json',
+          'User-Agent': 'TheSportsRoute/1.0',
+        },
+        signal: AbortSignal.timeout(5000),
+      });
+
+      if (!upstream.ok) {
+        res.status(404).json({ error: 'Boxscore not available' });
+        return;
+      }
+
+      const rawSummary = (await upstream.json()) as Record<string, unknown>;
+      const parsed = parseEspnSummaryToBoxscore(league, rawEventId, rawSummary);
+
+      if (boxscoreCache.size >= 100) {
+        const oldestKey = boxscoreCache.keys().next().value;
+        if (oldestKey) boxscoreCache.delete(oldestKey);
+      }
+      boxscoreCache.set(cacheKey, {
+        expiresAt: Date.now() + BOXSCORE_CACHE_TTL_MS,
+        data: parsed,
+      });
+
+      res.setHeader('Cache-Control', 'public, max-age=20');
+      res.json(parsed);
+    } catch {
+      res.status(502).json({ error: 'Unable to load live boxscore' });
     }
   });
 

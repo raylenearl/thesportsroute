@@ -127,6 +127,7 @@ export interface GameParticipant {
   record: string;
   score: number | null;
   color: string;
+  logoUrl?: string;
   isSanDiego?: boolean;
   teamId?: TeamId;
   lineScores?: (string | number)[];
@@ -175,6 +176,7 @@ export interface Game {
   };
   attendance?: string;
   scope?: 'local' | 'national';
+  externalEventId?: string;
 }
 
 export type ArticleVisualKey =
@@ -293,4 +295,60 @@ export interface LiveScoresResponse {
   games: Game[];
   teamRecords: Record<string, string>;
 }
+
+export interface BoxscorePlayerRow {
+  name: string;
+  position?: string;
+  starter?: boolean;
+  stats: string[];
+}
+
+export interface BoxscoreStatGroup {
+  title: string;
+  labels: string[];
+  players: BoxscorePlayerRow[];
+}
+
+export interface TeamBoxscore {
+  teamCode: string;
+  teamName: string;
+  groups: BoxscoreStatGroup[];
+}
+
+export interface GameLeaderEntry {
+  category: string;
+  playerName: string;
+  teamCode: string;
+  displayValue: string;
+}
+
+export interface LiveBoxscoreDetail {
+  eventId: string;
+  league: Exclude<LeagueId, 'ALL'>;
+  updatedAt: string;
+  status?: GameStatus;
+  statusText?: string;
+  attendance?: string;
+  awayScore?: number | null;
+  homeScore?: number | null;
+  awayRecord?: string;
+  homeRecord?: string;
+  awayLineScores?: (string | number)[];
+  homeLineScores?: (string | number)[];
+  periodHeaders?: string[];
+  headlineNote?: string;
+  topPerformer?: {
+    name: string;
+    teamCode: string;
+    line: string;
+  };
+  leaders: GameLeaderEntry[];
+  statComparison: StatComparison[];
+  scoringPlays: ScoringPlay[];
+  playerBoxscores: {
+    away: TeamBoxscore;
+    home: TeamBoxscore;
+  } | null;
+}
+
 

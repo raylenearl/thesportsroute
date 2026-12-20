@@ -284,8 +284,50 @@ export function gameUpdateToGame(update: GameUpdateDoc, baseGame?: Game): Game {
   };
 }
 
+const TEAM_CODE_ALIASES: Record<string, string> = {
+  IUI: 'IUIN',
+  IUIN: 'IUIN',
+  WSH: 'WAS',
+  WAS: 'WAS',
+  SA: 'SAS',
+  SAS: 'SAS',
+  NO: 'NOP',
+  NOP: 'NOP',
+  TB: 'TBL',
+  TBL: 'TBL',
+  GS: 'GSW',
+  GSW: 'GSW',
+  UTAH: 'UTA',
+  UTA: 'UTA',
+  SJ: 'SJS',
+  SJS: 'SJS',
+  NJ: 'NJD',
+  NJD: 'NJD',
+  LA: 'LAR',
+  LAR: 'LAR',
+};
+
+function normalizeTeamCode(league: string, code: string): string {
+  const upper = code.trim().toUpperCase();
+  if (league === 'NHL' && (upper === 'LA' || upper === 'LAK')) return 'LAK';
+  if (league === 'NFL' && (upper === 'NO' || upper === 'NOR')) return 'NO';
+  if (league === 'NFL' && (upper === 'TB' || upper === 'TAM')) return 'TB';
+  return TEAM_CODE_ALIASES[upper] ?? upper;
+}
+
 function matchupFingerprint(game: Game): string {
-  return `${game.league}:${game.away.code.toUpperCase()}@${game.home.code.toUpperCase()}`;
+  const a = normalizeTeamCode(game.league, game.away.code);
+  const b = normalizeTeamCode(game.league, game.home.code);
+  const pair = [a, b].sort().join('|');
+  return `${game.league}:${pair}`;
+}
+
+function isSameMatchupWindow(aIso: string, bIso: string, existingStatus: string): boolean {
+  if (existingStatus === 'upcoming') return true;
+  const ta = Date.parse(aIso);
+  const tb = Date.parse(bIso);
+  if (Number.isNaN(ta) || Number.isNaN(tb)) return true;
+  return Math.abs(ta - tb) <= 72 * 3600 * 1000;
 }
 
 export function mergeGamesWithLiveAndFirestore(
@@ -296,17 +338,24 @@ export function mergeGamesWithLiveAndFirestore(
 ): { localGames: Game[]; nationalGames: Game[]; allGames: Game[] } {
   const localMap = new Map<string, Game>();
   const nationalMap = new Map<string, Game>();
-  const fingerprintToLocation = new Map<string, { scope: 'local' | 'national'; id: string }>();
+  const fingerprintToCandidates = new Map<string, { scope: 'local' | 'national'; id: string }[]>();
+
+  const registerFp = (game: Game, scope: 'local' | 'national') => {
+    const fp = matchupFingerprint(game);
+    const list = fingerprintToCandidates.get(fp) ?? [];
+    list.push({ scope, id: game.id });
+    fingerprintToCandidates.set(fp, list);
+  };
 
   for (const g of baseLocal) {
     const normalized: Game = { ...g, scope: 'local' };
     localMap.set(g.id, normalized);
-    fingerprintToLocation.set(matchupFingerprint(normalized), { scope: 'local', id: g.id });
+    registerFp(normalized, 'local');
   }
   for (const g of baseNational) {
     const normalized: Game = { ...g, scope: 'national' };
     nationalMap.set(g.id, normalized);
-    fingerprintToLocation.set(matchupFingerprint(normalized), { scope: 'national', id: g.id });
+    registerFp(normalized, 'national');
   }
 
   // Layer 2: Merge auto-synced live server feed games
@@ -314,14 +363,30 @@ export function mergeGamesWithLiveAndFirestore(
     const scope: 'local' | 'national' =
       liveGame.scope === 'local' || Boolean(liveGame.sanDiegoTeamId) ? 'local' : 'national';
     const fp = matchupFingerprint(liveGame);
-    const matched = fingerprintToLocation.get(fp);
+    const candidates = fingerprintToCandidates.get(fp) ?? [];
+    const matched = candidates.find((cand) => {
+      const targetMap = cand.scope === 'local' ? localMap : nationalMap;
+      const existing = targetMap.get(cand.id);
+      return existing ? isSameMatchupWindow(existing.isoDate, liveGame.isoDate, existing.status) : false;
+    });
 
     if (matched) {
       const targetMap = matched.scope === 'local' ? localMap : nationalMap;
       const existing = targetMap.get(matched.id);
       if (existing) {
+        const sameOrder =
+          normalizeTeamCode(existing.league, existing.away.code) ===
+          normalizeTeamCode(liveGame.league, liveGame.away.code);
+        const liveAwaySide = sameOrder ? liveGame.away : liveGame.home;
+        const liveHomeSide = sameOrder ? liveGame.home : liveGame.away;
+        const hasRealLiveLeader =
+          liveGame.topPerformer.name &&
+          !liveGame.topPerformer.name.includes(' vs ') &&
+          !liveGame.topPerformer.name.includes(' at ');
+
         targetMap.set(matched.id, {
           ...existing,
+          externalEventId: liveGame.externalEventId ?? existing.externalEventId,
           status: liveGame.status,
           statusText: liveGame.statusText,
           timeLabel: liveGame.timeLabel,
@@ -329,18 +394,29 @@ export function mergeGamesWithLiveAndFirestore(
           isoDate: liveGame.isoDate,
           venueName: liveGame.venueName || existing.venueName,
           network: liveGame.network || existing.network,
-          headlineNote: liveGame.headlineNote || existing.headlineNote,
+          headlineNote:
+            liveGame.status !== 'upcoming'
+              ? liveGame.headlineNote || existing.headlineNote
+              : existing.headlineNote,
+          periodHeaders:
+            liveGame.periodHeaders.length > 0 ? liveGame.periodHeaders : existing.periodHeaders,
+          topPerformer:
+            liveGame.status !== 'upcoming' && hasRealLiveLeader
+              ? liveGame.topPerformer
+              : existing.topPerformer,
           away: {
             ...existing.away,
-            record: liveGame.away.record || existing.away.record,
-            score: liveGame.away.score,
-            lineScores: liveGame.away.lineScores ?? existing.away.lineScores,
+            record: liveAwaySide.record && liveAwaySide.record !== '0-0' ? liveAwaySide.record : existing.away.record,
+            score: liveAwaySide.score,
+            logoUrl: existing.away.logoUrl ?? liveAwaySide.logoUrl,
+            lineScores: liveAwaySide.lineScores ?? existing.away.lineScores,
           },
           home: {
             ...existing.home,
-            record: liveGame.home.record || existing.home.record,
-            score: liveGame.home.score,
-            lineScores: liveGame.home.lineScores ?? existing.home.lineScores,
+            record: liveHomeSide.record && liveHomeSide.record !== '0-0' ? liveHomeSide.record : existing.home.record,
+            score: liveHomeSide.score,
+            logoUrl: existing.home.logoUrl ?? liveHomeSide.logoUrl,
+            lineScores: liveHomeSide.lineScores ?? existing.home.lineScores,
           },
         });
         continue;
