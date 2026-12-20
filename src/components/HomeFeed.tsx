@@ -7,6 +7,7 @@ interface HomeFeedProps {
   teams: Team[];
   liveGames: Game[];
   tonightGames: Game[];
+  recentFinals: Game[];
   category: SportCategory;
   savedIds: string[];
   onCategoryChange: (category: SportCategory) => void;
@@ -29,6 +30,7 @@ export function HomeFeed({
   teams,
   liveGames,
   tonightGames,
+  recentFinals,
   category,
   savedIds,
   onCategoryChange,
@@ -101,7 +103,7 @@ export function HomeFeed({
       ) : tonightGames.length > 0 && category === 'all' ? (
         <div className="bg-white border border-[#dcdee0] rounded-[10px] px-3 sm:px-4 py-2.5 flex flex-wrap items-center justify-between gap-2.5">
           <div className="flex items-center gap-2 text-xs font-bold text-[#cc0000] shrink-0">
-            <span>TODAY IN SAN DIEGO · SAT, DEC 19</span>
+            <span>TODAY IN SAN DIEGO</span>
           </div>
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
             {tonightGames.map((game) => (
@@ -115,6 +117,26 @@ export function HomeFeed({
                   {game.away.code} vs. {game.home.code}
                 </span>
                 <span className="text-[#595c60]">{game.timeLabel}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      ) : recentFinals.length > 0 && category === 'all' ? (
+        <div className="bg-white border border-[#dcdee0] rounded-[10px] px-3 sm:px-4 py-2.5 flex flex-wrap items-center justify-between gap-2.5">
+          <div className="flex items-center gap-2 text-xs font-bold text-[#cc0000] shrink-0">
+            <span>SAT, DEC 19 FINALS</span>
+          </div>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
+            {recentFinals.map((game) => (
+              <button
+                key={game.id}
+                type="button"
+                onClick={() => onSelectGame(game)}
+                className="inline-flex items-center gap-1.5 text-[#151617] hover:text-[#cc0000] transition-colors cursor-pointer font-medium tabular-nums"
+              >
+                <span className="font-bold">
+                  {game.away.code} {game.away.score}, {game.home.code} {game.home.score}
+                </span>
               </button>
             ))}
           </div>

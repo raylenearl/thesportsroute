@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { ARTICLE_IMAGE_PATHS } from '../data/sdSportsData';
 import type { Article, Team } from '../types';
+import { getTeamLogoSrc } from './TeamLogo';
 
 interface EditorialVisualProps {
   article: Article;
@@ -14,12 +14,47 @@ const GRAPHIC_META: Record<
   string,
   { bg: string; accent: string; bigStat: string; statLabel: string; venue: string }
 > = {
+  'hero-padres': {
+    bg: 'linear-gradient(135deg, #1b1610 0%, #2f241d 55%, #4a3518 100%)',
+    accent: '#ffc425',
+    bigStat: '91-71',
+    statLabel: 'NL West Runners-Up · Mason Miller 1.67 ERA, 38 SV',
+    venue: 'Petco Park',
+  },
+  'wave-action': {
+    bg: 'linear-gradient(135deg, #041933 0%, #0a2d5a 55%, #1d4e89 100%)',
+    accent: '#f26968',
+    bigStat: '18-8-4',
+    statLabel: '58 Points · 2nd Overall in 2026 NWSL Table',
+    venue: 'Snapdragon Stadium',
+  },
+  'sdfc-night': {
+    bg: 'linear-gradient(135deg, #061321 0%, #0b243d 55%, #163d5c 100%)',
+    accent: '#7cc7e8',
+    bigStat: '15 G',
+    statLabel: 'Anders Dreyer · 38 Points · Champions Cup R16',
+    venue: 'Snapdragon Stadium',
+  },
+  'gulls-hockey': {
+    bg: 'linear-gradient(135deg, #001f3f 0%, #003e7e 55%, #00549e 100%)',
+    accent: '#fc4c02',
+    bigStat: '6-3 W',
+    statLabel: 'Teddy Bear Toss Final · 14-9-5 (33 Pts)',
+    venue: 'Pechanga Arena',
+  },
+  'sockers-arena': {
+    bg: 'linear-gradient(135deg, #001d5c 0%, #0038a8 55%, #0d4fc4 100%)',
+    accent: '#ffb81c',
+    bigStat: '17x · 2-0',
+    statLabel: 'Defending Ron Newman Cup Champions',
+    venue: 'Frontwave Arena',
+  },
   'graphic-sdsu-mbb': {
     bg: 'linear-gradient(135deg, #161618 0%, #5b0d19 52%, #a6192e 100%)',
     accent: '#ffffff',
-    bigStat: '8-2',
-    statLabel: 'Latrell Davis: 18.0 PPG · vs. #24 BYU Tonight',
-    venue: 'Viejas Arena',
+    bigStat: '70-69 W',
+    statLabel: '9-2 (W3) · Beat #24 BYU · Simmons 17P / 7R',
+    venue: 'Acrisure Arena',
   },
   'graphic-sdsu-fb': {
     bg: 'linear-gradient(135deg, #1c1013 0%, #6e1020 55%, #8b1225 100%)',
@@ -31,15 +66,15 @@ const GRAPHIC_META: Record<
   'graphic-seals': {
     bg: 'linear-gradient(135deg, #1f0d30 0%, #3e1a5c 62%, #592682 100%)',
     accent: '#fdb927',
-    bigStat: '1-0',
-    statLabel: 'Home Opener Tonight vs. Oshawa',
+    bigStat: '8-12',
+    statLabel: 'Frontwave Opener Final · 1-1 · 59 Shots on Goal',
     venue: 'Frontwave Arena',
   },
   'graphic-clippers': {
     bg: 'linear-gradient(135deg, #0d1f44 0%, #1d428a 60%, #8e1129 100%)',
     accent: '#ffffff',
-    bigStat: '11-3',
-    statLabel: 'Tip-Off West · Beat Rip City 136-109',
+    bigStat: '11-4',
+    statLabel: 'Winter Showcase · 116-121 vs. Greensboro',
     venue: 'Frontwave Arena',
   },
   'graphic-usd': {
@@ -66,23 +101,23 @@ const GRAPHIC_META: Record<
   'graphic-ucsd-wbb': {
     bg: 'linear-gradient(135deg, #0c1729 0%, #182b49 60%, #1e4273 100%)',
     accent: '#ffcd00',
-    bigStat: '8-2',
-    statLabel: '1st Big West (2-0) · Won 6 Straight',
-    venue: 'LionTree Arena',
+    bigStat: '8-3',
+    statLabel: '1st Big West (2-0) · 59-61 vs. La Salle',
+    venue: 'FDU Classic (NJ)',
   },
   'graphic-sdsu-wbb': {
     bg: 'linear-gradient(135deg, #161618 0%, #63101d 55%, #a6192e 100%)',
     accent: '#ffffff',
     bigStat: '6-6',
-    statLabel: 'Aztecs WBB (Pac-12) · USD WBB 7-5 (WCC)',
-    venue: 'Viejas / JCP',
+    statLabel: 'Aztecs WBB (Pac-12) · Sun. vs. IU Indy',
+    venue: 'West Palm Beach',
   },
   'graphic-usd-wbb': {
     bg: 'linear-gradient(135deg, #001f3d 0%, #003b70 60%, #1e5f96 100%)',
     accent: '#75b2dd',
-    bigStat: '7-5',
-    statLabel: 'Kylie Ray: 17.5 PPG · 92.6% FT',
-    venue: 'Jenny Craig Pavilion',
+    bigStat: '66-54 W',
+    statLabel: '8-5 Overall · Kylie Ray 20P / 12R / 5A',
+    venue: 'Logan, UT',
   },
   'graphic-sd-bowls': {
     bg: 'linear-gradient(135deg, #1b1214 0%, #7a1220 52%, #b0182b 100%)',
@@ -125,26 +160,10 @@ export function EditorialVisual({
   article,
   team,
   aspectClass = 'aspect-[16/9]',
-  priority = false,
   compact = false,
 }: EditorialVisualProps) {
-  const [imgFailed, setImgFailed] = useState(false);
-  const src = ARTICLE_IMAGE_PATHS[article.visualKey];
-
-  if (src && !imgFailed) {
-    return (
-      <div className={`relative w-full ${aspectClass} overflow-hidden bg-[#1e2022]`}>
-        <img
-          src={src}
-          alt={article.imageAlt}
-          referrerPolicy="no-referrer"
-          loading={priority ? 'eager' : 'lazy'}
-          onError={() => setImgFailed(true)}
-          className="w-full h-full object-cover object-center transition-transform duration-300 group-hover:scale-[1.03]"
-        />
-      </div>
-    );
-  }
+  const [logoFailed, setLogoFailed] = useState(false);
+  const logoSrc = getTeamLogoSrc(team?.id);
 
   const meta = GRAPHIC_META[article.visualKey] ?? {
     bg: `linear-gradient(135deg, ${team?.primaryColor ?? '#1f2328'} 0%, #111315 100%)`,
@@ -154,9 +173,13 @@ export function EditorialVisual({
     venue: team?.venueName ?? 'San Diego, CA',
   };
 
+  const isLeadHero = article.isLead && !compact;
+
   return (
     <div
-      className={`relative w-full ${aspectClass} overflow-hidden flex flex-col justify-between text-white ${compact ? 'p-3' : 'p-5'}`}
+      className={`relative w-full ${aspectClass} overflow-hidden flex flex-col justify-between text-white ${
+        compact ? 'p-3' : isLeadHero ? 'p-6 sm:p-8' : 'p-5'
+      }`}
       style={{ background: meta.bg }}
       role="img"
       aria-label={article.imageAlt}
@@ -167,26 +190,47 @@ export function EditorialVisual({
         preserveAspectRatio="xMidYMid slice"
         fill="none"
       >
-        <circle cx="340" cy="110" r="88" stroke={meta.accent} strokeWidth="2" />
-        <circle cx="340" cy="110" r="52" stroke={meta.accent} strokeWidth="1.5" />
-        <line x1="0" y1="180" x2="400" y2="180" stroke={meta.accent} strokeWidth="1" />
+        <circle cx="340" cy="110" r="96" stroke={meta.accent} strokeWidth="2" />
+        <circle cx="340" cy="110" r="58" stroke={meta.accent} strokeWidth="1.5" />
+        <line x1="0" y1="184" x2="400" y2="184" stroke={meta.accent} strokeWidth="1" />
         <line x1="252" y1="0" x2="252" y2="220" stroke={meta.accent} strokeWidth="1" />
       </svg>
 
-      <div className="relative z-10 flex items-center justify-between gap-2 text-[11px] font-medium tracking-wide text-white/80">
+      {logoSrc && !logoFailed && !compact && (
+        <div
+          className={`absolute z-10 flex items-center justify-center rounded-2xl bg-white shadow-xl ring-1 ring-black/15 transition-transform duration-300 group-hover:scale-[1.04] ${
+            isLeadHero
+              ? 'right-5 sm:right-10 top-[54%] sm:top-1/2 -translate-y-1/2 w-20 h-20 sm:w-40 sm:h-40 p-2.5 sm:p-4'
+              : 'right-4 sm:right-5 top-[54%] sm:top-1/2 -translate-y-1/2 w-14 h-14 sm:w-20 sm:h-20 p-1.5 sm:p-2'
+          }`}
+        >
+          <img
+            src={logoSrc}
+            alt=""
+            loading="lazy"
+            referrerPolicy="no-referrer"
+            onError={() => setLogoFailed(true)}
+            className="w-full h-full object-contain"
+          />
+        </div>
+      )}
+
+      <div className="relative z-10 flex items-center justify-between gap-2 text-[11px] font-medium tracking-wide text-white/85">
         <span className="truncate">{team?.shortName ?? article.league}</span>
         {!compact && <span className="shrink-0 text-white/70">{meta.venue}</span>}
       </div>
 
-      <div className="relative z-10">
+      <div className={`relative z-10 ${logoSrc && !logoFailed && !compact ? (isLeadHero ? 'max-w-[60%]' : 'max-w-[66%]') : ''}`}>
         <div
-          className={`font-display font-extrabold italic leading-none tabular-nums ${compact ? 'text-2xl' : 'text-4xl sm:text-5xl'}`}
+          className={`font-display font-extrabold italic leading-none tabular-nums ${
+            compact ? 'text-2xl' : isLeadHero ? 'text-5xl sm:text-7xl' : 'text-4xl sm:text-5xl'
+          }`}
           style={{ color: meta.accent }}
         >
           {meta.bigStat}
         </div>
         {!compact && (
-          <div className="mt-1.5 text-xs font-medium text-white/90 tracking-tight">
+          <div className={`mt-1.5 font-medium text-white/95 tracking-tight ${isLeadHero ? 'text-sm sm:text-base' : 'text-xs'}`}>
             {meta.statLabel}
           </div>
         )}

@@ -108,6 +108,14 @@ export default function App() {
     [upcomingGames]
   );
 
+  const recentFinals = useMemo(
+    () =>
+      SD_GAMES.filter(
+        (g) => g.status === 'final' && g.isoDate.startsWith('2026-12-19')
+      ),
+    []
+  );
+
   const selectedTeam = selectedTeamId
     ? SD_TEAMS.find((t) => t.id === selectedTeamId) ?? null
     : null;
@@ -209,6 +217,7 @@ export default function App() {
               teams={SD_TEAMS}
               liveGames={liveGames}
               tonightGames={tonightGames}
+              recentFinals={recentFinals}
               category={homeCategory}
               savedIds={savedIds}
               onCategoryChange={setHomeCategory}
@@ -328,7 +337,7 @@ export default function App() {
         <div className="border-t border-white/10">
           <div className="max-w-[1440px] mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#8e939a]">
             <span>© 2026 The Sports Route</span>
-            <span>All {SD_TEAMS.length} San Diego Teams · Verified Dec 19, 2026</span>
+            <span>All {SD_TEAMS.length} San Diego Teams · Updated Dec 19, 2026 (Final)</span>
           </div>
         </div>
       </footer>

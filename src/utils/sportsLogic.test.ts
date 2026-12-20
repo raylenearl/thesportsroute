@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  ARTICLE_IMAGE_PATHS,
   SD_ARTICLES,
   SD_GAMES,
   SD_STANDINGS,
@@ -329,4 +330,44 @@ test('related articles excludes current story and caps results', () => {
   const related = getRelatedArticles(SD_ARTICLES, lead, 3);
   assert.equal(related.length, 3);
   assert.equal(related.some((a) => a.id === lead.id), false);
+});
+
+test('December 19, 2026 final scores, records, and AI-photo removal are accurate', () => {
+  assert.equal(Object.keys(ARTICLE_IMAGE_PATHS).length, 0);
+
+  const sdsuByu = SD_GAMES.find((g) => g.id === 'g-sdsu-mbb-tonight')!;
+  assert.equal(sdsuByu.status, 'final');
+  assert.equal(sdsuByu.away.score, 70);
+  assert.equal(sdsuByu.home.score, 69);
+  assert.equal(SD_TEAMS.find((t) => t.id === 'sdsu-mbb')?.record, '9-2');
+
+  const gullsCv = SD_GAMES.find((g) => g.id === 'g-gulls-tonight')!;
+  assert.equal(gullsCv.status, 'final');
+  assert.equal(gullsCv.home.score, 6);
+  assert.equal(gullsCv.away.score, 3);
+  assert.equal(SD_TEAMS.find((t) => t.id === 'gulls')?.record, '14-9-5');
+
+  const sealsOsh = SD_GAMES.find((g) => g.id === 'g-seals-tonight')!;
+  assert.equal(sealsOsh.status, 'final');
+  assert.equal(sealsOsh.away.score, 12);
+  assert.equal(sealsOsh.home.score, 8);
+  assert.equal(SD_TEAMS.find((t) => t.id === 'seals')?.record, '1-1');
+
+  const usdUsu = SD_GAMES.find((g) => g.id === 'g-usd-wbb-today')!;
+  assert.equal(usdUsu.status, 'final');
+  assert.equal(usdUsu.away.score, 66);
+  assert.equal(usdUsu.home.score, 54);
+  assert.equal(SD_TEAMS.find((t) => t.id === 'usd-wbb')?.record, '8-5');
+
+  const ucsdLas = SD_GAMES.find((g) => g.id === 'g-ucsd-wbb-today')!;
+  assert.equal(ucsdLas.status, 'final');
+  assert.equal(ucsdLas.away.score, 59);
+  assert.equal(ucsdLas.home.score, 61);
+  assert.equal(SD_TEAMS.find((t) => t.id === 'ucsd-wbb')?.record, '8-3');
+
+  const clippersGbo = SD_GAMES.find((g) => g.id === 'g-clippers-swarm-2026')!;
+  assert.equal(clippersGbo.status, 'final');
+  assert.equal(clippersGbo.away.score, 116);
+  assert.equal(clippersGbo.home.score, 121);
+  assert.equal(SD_TEAMS.find((t) => t.id === 'clippers')?.record, '11-4');
 });

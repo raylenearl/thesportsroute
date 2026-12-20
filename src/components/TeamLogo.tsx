@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import type { TeamId } from '../types';
 
 interface TeamLogoProps {
@@ -16,6 +17,79 @@ const SIZE_CLASSES: Record<NonNullable<TeamLogoProps['size']>, string> = {
   xl: 'w-16 h-16 text-sm',
 };
 
+const PAD_CLASSES: Record<NonNullable<TeamLogoProps['size']>, string> = {
+  xs: 'p-[2px]',
+  sm: 'p-[2.5px]',
+  md: 'p-[3px]',
+  lg: 'p-1',
+  xl: 'p-1.5',
+};
+
+const TEAM_LOGO_PATHS: Partial<Record<TeamId, string>> = {
+  padres: '/logos/padres.png',
+  sdfc: '/logos/sdfc.png',
+  wave: '/logos/wave.png',
+  'sdsu-fb': '/logos/sdsu.png',
+  'sdsu-mbb': '/logos/sdsu.png',
+  'sdsu-wbb': '/logos/sdsu.png',
+  gulls: '/logos/gulls.png',
+  seals: '/logos/seals.png',
+  sockers: '/logos/sockers.png',
+  clippers: '/logos/clippers.png',
+  'usd-mbb': '/logos/usd.png',
+  'usd-wbb': '/logos/usd.png',
+  'usd-fb': '/logos/usd.png',
+  'ucsd-mbb': '/logos/ucsd.png',
+  'ucsd-wbb': '/logos/ucsd.png',
+  'strike-force': '/logos/strike-force.png',
+  rebellion: '/logos/rebellion.jpg',
+  'swc-fb': '/logos/swc.png',
+  'swc-mbb': '/logos/swc.png',
+  'swc-wbb': '/logos/swc.png',
+  'mesa-fb': '/logos/mesa.png',
+  'mesa-mbb': '/logos/mesa.png',
+  'mesa-wbb': '/logos/mesa.png',
+  'grossmont-fb': '/logos/grossmont.png',
+  'grossmont-mbb': '/logos/grossmont.png',
+  'grossmont-wbb': '/logos/grossmont.png',
+  'palomar-fb': '/logos/palomar.png',
+  'palomar-mbb': '/logos/palomar.png',
+  'palomar-wbb': '/logos/palomar.png',
+  'sdcc-mbb': '/logos/sdcc.png',
+  'sdcc-wbb': '/logos/sdcc.png',
+  'miramar-mbb': '/logos/miramar.png',
+  'miracosta-mbb': '/logos/miracosta.png',
+  'miracosta-wbb': '/logos/miracosta.png',
+  'cuyamaca-mbb': '/logos/cuyamaca.png',
+  'cuyamaca-wbb': '/logos/cuyamaca.png',
+};
+
+const OPPONENT_CODE_LOGOS: Record<string, string> = {
+  BYU: 'https://a.espncdn.com/i/teamlogos/ncaa/500/252.png',
+  USU: 'https://a.espncdn.com/i/teamlogos/ncaa/500/328.png',
+  LAS: 'https://a.espncdn.com/i/teamlogos/ncaa/500/2325.png',
+  WSU: 'https://a.espncdn.com/i/teamlogos/ncaa/500/265.png',
+  PAC: 'https://a.espncdn.com/i/teamlogos/ncaa/500/279.png',
+  UST: 'https://a.espncdn.com/i/teamlogos/ncaa/500/2900.png',
+  UNLV: 'https://a.espncdn.com/i/teamlogos/ncaa/500/2439.png',
+  BSU: 'https://a.espncdn.com/i/teamlogos/ncaa/500/68.png',
+  STAN: 'https://a.espncdn.com/i/teamlogos/ncaa/500/24.png',
+  ORST: 'https://a.espncdn.com/i/teamlogos/ncaa/500/204.png',
+  DUKE: 'https://a.espncdn.com/i/teamlogos/ncaa/500/150.png',
+  ARIZ: 'https://a.espncdn.com/i/teamlogos/ncaa/500/12.png',
+  ASU: 'https://a.espncdn.com/i/teamlogos/ncaa/500/9.png',
+  CHC: 'https://a.espncdn.com/i/teamlogos/mlb/500/chc.png',
+  MIL: 'https://a.espncdn.com/i/teamlogos/mlb/500/mil.png',
+  LAD: 'https://a.espncdn.com/i/teamlogos/mlb/500/lad.png',
+  SKC: 'https://a.espncdn.com/i/teamlogos/soccer/500/186.png',
+};
+
+export function getTeamLogoSrc(teamId?: TeamId, code?: string): string | undefined {
+  if (teamId && TEAM_LOGO_PATHS[teamId]) return TEAM_LOGO_PATHS[teamId];
+  if (code && OPPONENT_CODE_LOGOS[code]) return OPPONENT_CODE_LOGOS[code];
+  return undefined;
+}
+
 export function TeamLogo({
   teamId,
   code,
@@ -23,8 +97,27 @@ export function TeamLogo({
   accentColor = '#ffffff',
   size = 'sm',
 }: TeamLogoProps) {
+  const [failed, setFailed] = useState(false);
+  const src = getTeamLogoSrc(teamId, code);
   const display = code.length > 4 ? code.slice(0, 3) : code;
   const sizeCls = SIZE_CLASSES[size];
+
+  if (src && !failed) {
+    return (
+      <span
+        className={`relative inline-flex items-center justify-center rounded-md shrink-0 overflow-hidden select-none bg-white ring-1 ring-black/10 ${sizeCls} ${PAD_CLASSES[size]}`}
+        aria-hidden="true"
+      >
+        <img
+          src={src}
+          alt=""
+          referrerPolicy="no-referrer"
+          onError={() => setFailed(true)}
+          className="w-full h-full object-contain"
+        />
+      </span>
+    );
+  }
 
   const getSecondary = (id?: TeamId) => {
     switch (id) {
@@ -60,20 +153,17 @@ export function TeamLogo({
       case 'swc-fb':
       case 'swc-mbb':
       case 'swc-wbb':
-        return '#FFC72C';
-      case 'mesa-fb':
-      case 'mesa-mbb':
-      case 'mesa-wbb':
-        return '#38BDF8';
       case 'sdcc-mbb':
       case 'sdcc-wbb':
-        return '#FFC72C';
-      case 'miramar-mbb':
-        return '#38BDF8';
       case 'grossmont-fb':
       case 'grossmont-mbb':
       case 'grossmont-wbb':
         return '#FFC72C';
+      case 'mesa-fb':
+      case 'mesa-mbb':
+      case 'mesa-wbb':
+      case 'miramar-mbb':
+        return '#38BDF8';
       case 'cuyamaca-mbb':
       case 'cuyamaca-wbb':
         return '#93C5FD';
