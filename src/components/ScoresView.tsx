@@ -26,6 +26,7 @@ const LOCAL_LEAGUES: { id: LeagueId; label: string }[] = [
   { id: 'IFL', label: 'IFL' },
   { id: 'WNFC', label: 'WNFC' },
   { id: 'JUCO', label: 'SD JuCo' },
+  { id: 'PREP', label: 'SD Prep' },
 ];
 
 const NATIONAL_LEAGUES: { id: LeagueId; label: string }[] = [
@@ -60,6 +61,7 @@ const ALL_LEAGUES: { id: LeagueId; label: string }[] = [
   { id: 'IFL', label: 'IFL' },
   { id: 'WNFC', label: 'WNFC' },
   { id: 'JUCO', label: 'SD JuCo' },
+  { id: 'PREP', label: 'SD Prep' },
 ];
 
 export function ScoresView({

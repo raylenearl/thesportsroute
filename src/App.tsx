@@ -1,4 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
+import { onAuthStateChanged, signOut, type User } from 'firebase/auth';
+import {
+  collection,
+  limit,
+  onSnapshot,
+  query,
+  where,
+} from 'firebase/firestore';
 import { Instagram } from 'lucide-react';
 import {
   DEFAULT_FOLLOWED_TEAM_IDS,
@@ -13,14 +21,28 @@ import {
   NATIONAL_GAMES,
   NATIONAL_STANDINGS,
 } from './data/nationalSportsData';
+import {
+  auth,
+  db,
+  handleFirestoreError,
+  isAuthorizedAdmin,
+  OperationType,
+} from './firebase';
 import type {
   Article,
   Game,
+  GameUpdateDoc,
   LeagueId,
+  LiveScoresResponse,
   NavTab,
   SportCategory,
   TeamId,
 } from './types';
+import {
+  applyLiveRecordsToTeams,
+  mergeGamesWithLiveAndFirestore,
+  resolveAppRoute,
+} from './utils/liveSync';
 import {
   filterArticles,
   filterGames,
@@ -29,6 +51,7 @@ import {
   safeWriteStorage,
   toggleIdInList,
 } from './utils/sportsLogic';
+import { AdminView } from './components/AdminView';
 import { ArticleModal } from './components/ArticleModal';
 import { GamecastModal } from './components/GamecastModal';
 import { HomeFeed } from './components/HomeFeed';
@@ -46,8 +69,17 @@ import { TopNav } from './components/TopNav';
 
 const FOLLOWED_STORAGE_KEY = 'espn-sd-followed-teams-v1';
 const SAVED_STORAGE_KEY = 'espn-sd-saved-articles-v1';
+const LIVE_POLL_INTERVAL_MS = 60_000;
 
 export default function App() {
+  const [isAdminRoute, setIsAdminRoute] = useState<boolean>(() => {
+    const resolved = resolveAppRoute(window.location.pathname);
+    if (resolved.redirectTo) {
+      window.history.replaceState({}, '', resolved.redirectTo);
+    }
+    return resolved.view === 'admin';
+  });
+
   const [activeTab, setActiveTab] = useState<NavTab>('home');
   const [selectedTeamId, setSelectedTeamId] = useState<TeamId | null>(null);
   const [homeCategory, setHomeCategory] = useState<SportCategory>('all');
@@ -62,10 +94,20 @@ export default function App() {
     safeReadStorage<string[]>(SAVED_STORAGE_KEY, [])
   );
 
-  const [activeGame, setActiveGame] = useState<Game | null>(null);
+  const [activeGameId, setActiveGameId] = useState<string | null>(null);
   const [activeArticle, setActiveArticle] = useState<Article | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
   const [myTeamsOpen, setMyTeamsOpen] = useState(false);
+
+  // Live 60-second server feed state
+  const [liveFeedGames, setLiveFeedGames] = useState<Game[]>([]);
+  const [liveTeamRecords, setLiveTeamRecords] = useState<Record<string, string>>({});
+
+  // Firebase Auth & Firestore live updates state
+  const [authReady, setAuthReady] = useState(false);
+  const [adminUser, setAdminUser] = useState<User | null>(null);
+  const [adminAccessDenied, setAdminAccessDenied] = useState(false);
+  const [firestoreUpdates, setFirestoreUpdates] = useState<GameUpdateDoc[]>([]);
 
   useEffect(() => {
     safeWriteStorage(FOLLOWED_STORAGE_KEY, followedIds);
@@ -74,6 +116,106 @@ export default function App() {
   useEffect(() => {
     safeWriteStorage(SAVED_STORAGE_KEY, savedIds);
   }, [savedIds]);
+
+  // Keep browser history navigation (/admin and /manage -> /admin) synchronized
+  useEffect(() => {
+    const handlePopState = () => {
+      const resolved = resolveAppRoute(window.location.pathname);
+      if (resolved.redirectTo) {
+        window.history.replaceState({}, '', resolved.redirectTo);
+      }
+      setIsAdminRoute(resolved.view === 'admin');
+    };
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
+
+  // Auth listener: immediately sign out any Google account other than the authorized admin
+  useEffect(() => {
+    const unsubscribe = onAuthStateChanged(auth, (nextUser) => {
+      if (nextUser && !isAuthorizedAdmin(nextUser)) {
+        setAdminAccessDenied(true);
+        setAdminUser(null);
+        setAuthReady(true);
+        void signOut(auth);
+        return;
+      }
+      if (nextUser && isAuthorizedAdmin(nextUser)) {
+        setAdminAccessDenied(false);
+      }
+      setAdminUser(nextUser);
+      setAuthReady(true);
+    });
+    return () => unsubscribe();
+  }, []);
+
+  // Real-time Firestore listener for published admin overrides and custom games
+  useEffect(() => {
+    const updatesQuery = query(
+      collection(db, 'gameUpdates'),
+      where('isPublished', '==', true),
+      limit(100)
+    );
+
+    const unsubscribe = onSnapshot(
+      updatesQuery,
+      (snapshot) => {
+        const docs: GameUpdateDoc[] = [];
+        snapshot.forEach((docSnap) => {
+          const data = docSnap.data() as GameUpdateDoc;
+          if (data && data.isPublished === true && typeof data.gameId === 'string') {
+            docs.push(data);
+          }
+        });
+        setFirestoreUpdates(docs);
+      },
+      (error) => {
+        try {
+          handleFirestoreError(error, OperationType.LIST, 'gameUpdates');
+        } catch {
+          // Keep public scoreboard usable with server feed & curated games if offline
+        }
+      }
+    );
+
+    return () => unsubscribe();
+  }, []);
+
+  // Auto-sync live scores from built-in server feed every 60 seconds
+  useEffect(() => {
+    let active = true;
+
+    const syncLiveFeed = async () => {
+      try {
+        const res = await fetch('/api/live-scores', {
+          headers: { Accept: 'application/json' },
+        });
+        if (!res.ok) return;
+        const contentType = res.headers.get('content-type') ?? '';
+        if (!contentType.includes('application/json')) return;
+        const payload = (await res.json()) as LiveScoresResponse;
+        if (!active) return;
+        if (Array.isArray(payload.games)) {
+          setLiveFeedGames(payload.games);
+        }
+        if (payload.teamRecords && typeof payload.teamRecords === 'object') {
+          setLiveTeamRecords(payload.teamRecords);
+        }
+      } catch {
+        // Silent fallback on static hosts or transient network issues
+      }
+    };
+
+    void syncLiveFeed();
+    const timer = window.setInterval(() => {
+      void syncLiveFeed();
+    }, LIVE_POLL_INTERVAL_MS);
+
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, []);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -86,20 +228,40 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
 
+  const syncedTeams = useMemo(
+    () => applyLiveRecordsToTeams(SD_TEAMS, liveTeamRecords),
+    [liveTeamRecords]
+  );
+
+  const { localGames, nationalGames, allGames } = useMemo(
+    () =>
+      mergeGamesWithLiveAndFirestore(
+        SD_GAMES,
+        NATIONAL_GAMES,
+        liveFeedGames,
+        firestoreUpdates
+      ),
+    [liveFeedGames, firestoreUpdates]
+  );
+
   const allArticles = useMemo(() => [...SD_ARTICLES, ...NATIONAL_ARTICLES], []);
-  const allGames = useMemo(() => [...SD_GAMES, ...NATIONAL_GAMES], []);
   const allStandings = useMemo(() => [...SD_STANDINGS, ...NATIONAL_STANDINGS], []);
 
+  const activeGame = useMemo(
+    () => (activeGameId ? allGames.find((g) => g.id === activeGameId) ?? null : null),
+    [activeGameId, allGames]
+  );
+
   const scoreboardGames = useMemo(() => {
-    if (scoreboardLeague === 'NATIONAL') return NATIONAL_GAMES;
+    if (scoreboardLeague === 'NATIONAL') return nationalGames;
     if (scoreboardLeague === 'NAT_MLB') {
-      return NATIONAL_GAMES.filter((g) => g.league === 'MLB');
+      return nationalGames.filter((g) => g.league === 'MLB');
     }
     if (['NFL', 'NBA', 'NHL', 'WNBA', 'CFP', 'EPL'].includes(scoreboardLeague)) {
-      return NATIONAL_GAMES.filter((g) => g.league === scoreboardLeague);
+      return nationalGames.filter((g) => g.league === scoreboardLeague);
     }
-    return filterGames(SD_GAMES, { league: scoreboardLeague as LeagueId });
-  }, [scoreboardLeague]);
+    return filterGames(localGames, { league: scoreboardLeague as LeagueId });
+  }, [scoreboardLeague, localGames, nationalGames]);
 
   const homeArticles = useMemo(
     () => filterArticles(SD_ARTICLES, { category: homeCategory }),
@@ -107,33 +269,30 @@ export default function App() {
   );
 
   const liveGames = useMemo(
-    () => SD_GAMES.filter((g) => g.status === 'live'),
-    []
+    () => localGames.filter((g) => g.status === 'live'),
+    [localGames]
   );
 
   const upcomingGames = useMemo(
     () =>
-      SD_GAMES.filter((g) => g.status === 'upcoming').sort((a, b) =>
-        a.isoDate.localeCompare(b.isoDate)
-      ),
-    []
+      localGames
+        .filter((g) => g.status === 'upcoming')
+        .sort((a, b) => a.isoDate.localeCompare(b.isoDate)),
+    [localGames]
   );
 
   const tonightGames = useMemo(
-    () => upcomingGames.filter((g) => g.isoDate.startsWith('2026-12-19')),
+    () => upcomingGames.slice(0, 6),
     [upcomingGames]
   );
 
   const recentFinals = useMemo(
-    () =>
-      SD_GAMES.filter(
-        (g) => g.status === 'final' && g.isoDate.startsWith('2026-12-19')
-      ),
-    []
+    () => localGames.filter((g) => g.status === 'final').slice(0, 8),
+    [localGames]
   );
 
   const selectedTeam = selectedTeamId
-    ? SD_TEAMS.find((t) => t.id === selectedTeamId) ?? null
+    ? syncedTeams.find((t) => t.id === selectedTeamId) ?? null
     : null;
 
   const handleToggleFollow = (teamId: TeamId) => {
@@ -144,22 +303,47 @@ export default function App() {
     setSavedIds((prev) => toggleIdInList(prev, articleId));
   };
 
-  const handleSelectNavTab = (tab: NavTab) => {
+  const navigateToSite = (tab: NavTab) => {
+    if (isAdminRoute) {
+      window.history.pushState({}, '', '/');
+      setIsAdminRoute(false);
+    }
     setSelectedTeamId(null);
     setActiveTab(tab);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
+  const navigateToAdmin = () => {
+    if (window.location.pathname !== '/admin') {
+      window.history.pushState({}, '', '/admin');
+    }
+    setSelectedTeamId(null);
+    setIsAdminRoute(true);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
   const handleSelectTeam = (teamId: TeamId) => {
+    if (isAdminRoute) {
+      window.history.pushState({}, '', '/');
+      setIsAdminRoute(false);
+    }
     setSelectedTeamId(teamId);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const handleSelectVenue = (venueName: string) => {
+    if (isAdminRoute) {
+      window.history.pushState({}, '', '/');
+      setIsAdminRoute(false);
+    }
     setSelectedTeamId(null);
     setScheduleVenue(venueName);
     setActiveTab('schedule');
     window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleSelectGame = (game: Game) => {
+    setActiveGameId(game.id);
   };
 
   const relatedArticles = useMemo(
@@ -169,31 +353,43 @@ export default function App() {
 
   const handleOpenScores = (scope: 'local' | 'national' | 'all' = 'local') => {
     setScoresScope(scope);
-    handleSelectNavTab('scores');
+    navigateToSite('scores');
   };
 
   return (
     <div className="min-h-screen w-full overflow-x-clip flex flex-col bg-[#edeef0] text-[#151617]">
-      <ScoreboardStrip
-        games={scoreboardGames}
-        leagueFilter={scoreboardLeague}
-        onLeagueFilterChange={setScoreboardLeague}
-        onSelectGame={setActiveGame}
-        onOpenScores={handleOpenScores}
-      />
+      {!isAdminRoute && (
+        <ScoreboardStrip
+          games={scoreboardGames}
+          leagueFilter={scoreboardLeague}
+          onLeagueFilterChange={setScoreboardLeague}
+          onSelectGame={handleSelectGame}
+          onOpenScores={handleOpenScores}
+        />
+      )}
 
       <TopNav
-        activeTab={selectedTeam ? 'teams' : activeTab}
-        onSelectTab={handleSelectNavTab}
+        activeTab={isAdminRoute ? null : selectedTeam ? 'teams' : activeTab}
+        onSelectTab={navigateToSite}
         onOpenSearch={() => setSearchOpen(true)}
       />
 
       <main className="flex-1 w-full max-w-[1440px] mx-auto px-3 sm:px-6 py-4 sm:py-5 overflow-x-clip">
-        {selectedTeam ? (
+        {isAdminRoute ? (
+          <AdminView
+            authReady={authReady}
+            user={adminUser}
+            accessDenied={adminAccessDenied}
+            onAccessDeniedChange={setAdminAccessDenied}
+            allGames={allGames}
+            firestoreUpdates={firestoreUpdates}
+            onBackToSite={() => navigateToSite('home')}
+          />
+        ) : selectedTeam ? (
           <div className="flex flex-col lg:flex-row gap-5 items-start">
             <div className="hidden lg:block">
               <LeftRail
-                teams={SD_TEAMS}
+                teams={syncedTeams}
                 venues={SD_VENUES}
                 followedIds={followedIds}
                 savedCount={savedIds.length}
@@ -207,12 +403,12 @@ export default function App() {
             <div className="flex-1 min-w-0 w-full">
               <TeamHubView
                 team={selectedTeam}
-                allGames={SD_GAMES}
+                allGames={localGames}
                 allArticles={SD_ARTICLES}
                 isFollowed={followedIds.includes(selectedTeam.id)}
                 onToggleFollow={() => handleToggleFollow(selectedTeam.id)}
                 onBack={() => setSelectedTeamId(null)}
-                onSelectGame={setActiveGame}
+                onSelectGame={handleSelectGame}
                 onSelectArticle={setActiveArticle}
               />
             </div>
@@ -221,7 +417,7 @@ export default function App() {
           <div className="flex flex-col lg:flex-row gap-5 items-start">
             <div className="hidden lg:block">
               <LeftRail
-                teams={SD_TEAMS}
+                teams={syncedTeams}
                 venues={SD_VENUES}
                 followedIds={followedIds}
                 savedCount={savedIds.length}
@@ -236,7 +432,7 @@ export default function App() {
             <HomeFeed
               articles={homeArticles}
               nationalArticles={NATIONAL_ARTICLES}
-              teams={SD_TEAMS}
+              teams={syncedTeams}
               liveGames={liveGames}
               tonightGames={tonightGames}
               recentFinals={recentFinals}
@@ -246,7 +442,7 @@ export default function App() {
               onSelectArticle={setActiveArticle}
               onToggleSave={handleToggleSave}
               onSelectTeam={handleSelectTeam}
-              onSelectGame={setActiveGame}
+              onSelectGame={handleSelectGame}
               onOpenNationalScores={() => handleOpenScores('national')}
             />
 
@@ -254,26 +450,26 @@ export default function App() {
               articles={SD_ARTICLES}
               standings={SD_STANDINGS}
               upcomingGames={upcomingGames}
-              nationalGames={NATIONAL_GAMES}
+              nationalGames={nationalGames}
               onSelectArticle={setActiveArticle}
-              onSelectGame={setActiveGame}
+              onSelectGame={handleSelectGame}
               onSelectTeam={handleSelectTeam}
-              onOpenStandings={() => handleSelectNavTab('standings')}
-              onOpenSchedule={() => handleSelectNavTab('schedule')}
+              onOpenStandings={() => navigateToSite('standings')}
+              onOpenSchedule={() => navigateToSite('schedule')}
               onOpenNationalScores={() => handleOpenScores('national')}
             />
           </div>
         ) : activeTab === 'scores' ? (
           <ScoresView
-            games={SD_GAMES}
-            nationalGames={NATIONAL_GAMES}
+            games={localGames}
+            nationalGames={nationalGames}
             initialScope={scoresScope}
-            onSelectGame={setActiveGame}
+            onSelectGame={handleSelectGame}
             onSelectTeam={handleSelectTeam}
           />
         ) : activeTab === 'teams' ? (
           <TeamsView
-            teams={SD_TEAMS}
+            teams={syncedTeams}
             followedIds={followedIds}
             onSelectTeam={handleSelectTeam}
             onToggleFollow={handleToggleFollow}
@@ -285,11 +481,11 @@ export default function App() {
           />
         ) : (
           <ScheduleView
-            games={SD_GAMES}
-            teams={SD_TEAMS}
+            games={localGames}
+            teams={syncedTeams}
             venues={SD_VENUES}
             initialVenueFilter={scheduleVenue}
-            onSelectGame={setActiveGame}
+            onSelectGame={handleSelectGame}
             onSelectTeam={handleSelectTeam}
           />
         )}
@@ -303,42 +499,42 @@ export default function App() {
               <span className="text-white">ROUTE</span>
             </div>
             <p className="mt-2 text-xs text-[#a6abb1] max-w-md">
-              Built for San Diego County first — covering all {SD_TEAMS.length} local pro and college teams alongside major NFL, MLB, NBA, WNBA, NHL, CFP, and Premier League scores and stories.
+              Built for San Diego County first — covering all {syncedTeams.length} local pro and college teams alongside major NFL, MLB, NBA, WNBA, NHL, CFP, and Premier League scores and stories.
             </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs font-medium">
             <button
               type="button"
-              onClick={() => handleSelectNavTab('home')}
+              onClick={() => navigateToSite('home')}
               className="hover:text-white cursor-pointer"
             >
               Front Page
             </button>
             <button
               type="button"
-              onClick={() => handleSelectNavTab('scores')}
+              onClick={() => navigateToSite('scores')}
               className="hover:text-white cursor-pointer"
             >
               Scores
             </button>
             <button
               type="button"
-              onClick={() => handleSelectNavTab('teams')}
+              onClick={() => navigateToSite('teams')}
               className="hover:text-white cursor-pointer"
             >
               Teams
             </button>
             <button
               type="button"
-              onClick={() => handleSelectNavTab('standings')}
+              onClick={() => navigateToSite('standings')}
               className="hover:text-white cursor-pointer"
             >
               Standings
             </button>
             <button
               type="button"
-              onClick={() => handleSelectNavTab('schedule')}
+              onClick={() => navigateToSite('schedule')}
               className="hover:text-white cursor-pointer"
             >
               Schedule
@@ -359,12 +555,22 @@ export default function App() {
               <Instagram className="w-3.5 h-3.5 text-[#ff2d20]" aria-hidden="true" />
               <span>@thesportsroute</span>
             </a>
+            <a
+              href="/admin"
+              onClick={(e) => {
+                e.preventDefault();
+                navigateToAdmin();
+              }}
+              className="text-[#8e939a] hover:text-white transition-colors"
+            >
+              Admin
+            </a>
           </div>
         </div>
         <div className="border-t border-white/10">
           <div className="max-w-[1440px] mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#8e939a]">
             <span>© 2026 The Sports Route</span>
-            <span>All {SD_TEAMS.length} San Diego Teams + Major Leagues · Updated Dec 20, 2026</span>
+            <span>All {syncedTeams.length} San Diego Teams + Major Leagues</span>
           </div>
         </div>
       </footer>
@@ -372,7 +578,7 @@ export default function App() {
       {activeGame && (
         <GamecastModal
           game={activeGame}
-          onClose={() => setActiveGame(null)}
+          onClose={() => setActiveGameId(null)}
           onSelectTeam={handleSelectTeam}
         />
       )}
@@ -380,9 +586,13 @@ export default function App() {
       {activeArticle && (
         <ArticleModal
           article={activeArticle}
-          team={activeArticle.teamId ? SD_TEAMS.find((t) => t.id === activeArticle.teamId) : undefined}
+          team={
+            activeArticle.teamId
+              ? syncedTeams.find((t) => t.id === activeArticle.teamId)
+              : undefined
+          }
           related={relatedArticles}
-          teams={SD_TEAMS}
+          teams={syncedTeams}
           isSaved={savedIds.includes(activeArticle.id)}
           onToggleSave={handleToggleSave}
           onSelectArticle={setActiveArticle}
@@ -393,13 +603,13 @@ export default function App() {
 
       {searchOpen && (
         <SearchModal
-          teams={SD_TEAMS}
+          teams={syncedTeams}
           articles={allArticles}
           games={allGames}
           venues={SD_VENUES}
           onSelectTeam={handleSelectTeam}
           onSelectArticle={setActiveArticle}
-          onSelectGame={setActiveGame}
+          onSelectGame={handleSelectGame}
           onSelectVenue={handleSelectVenue}
           onClose={() => setSearchOpen(false)}
         />
@@ -407,7 +617,7 @@ export default function App() {
 
       {myTeamsOpen && (
         <MyTeamsModal
-          teams={SD_TEAMS}
+          teams={syncedTeams}
           articles={allArticles}
           followedIds={followedIds}
           savedIds={savedIds}

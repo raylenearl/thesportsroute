@@ -53,6 +53,7 @@ export type LeagueId =
   | 'IFL'
   | 'WNFC'
   | 'JUCO'
+  | 'PREP'
   | 'NFL'
   | 'NBA'
   | 'WNBA'
@@ -253,3 +254,43 @@ export interface SearchResult {
   venues: Venue[];
   players: { player: Player; team: Team }[];
 }
+
+export interface GameUpdateDoc {
+  gameId: string;
+  isCustom: boolean;
+  isPublished: boolean;
+  scope: 'local' | 'national';
+  league: Exclude<LeagueId, 'ALL'>;
+  category: Exclude<SportCategory, 'all'>;
+  sanDiegoTeamId?: string;
+  eventName?: string;
+  status: GameStatus;
+  statusText: string;
+  dateLabel: string;
+  timeLabel: string;
+  isoDate: string;
+  venueName: string;
+  network: string;
+  headlineNote: string;
+  awayCode: string;
+  awayName: string;
+  awayRecord: string;
+  awayScore: number | null;
+  awayColor: string;
+  homeCode: string;
+  homeName: string;
+  homeRecord: string;
+  homeScore: number | null;
+  homeColor: string;
+  createdByUid: string;
+  updatedByUid: string;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface LiveScoresResponse {
+  updatedAt: string;
+  games: Game[];
+  teamRecords: Record<string, string>;
+}
+

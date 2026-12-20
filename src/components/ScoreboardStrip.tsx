@@ -27,6 +27,7 @@ const LOCAL_OPTIONS: { value: string; label: string }[] = [
   { value: 'IFL', label: 'IFL · Strike Force' },
   { value: 'WNFC', label: 'WNFC · Rebellion' },
   { value: 'JUCO', label: '3C2A · SD JuCo' },
+  { value: 'PREP', label: 'CIF-SDS · SD Prep' },
 ];
 
 const NATIONAL_OPTIONS: { value: string; label: string }[] = [

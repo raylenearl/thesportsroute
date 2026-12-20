@@ -1,0 +1,235 @@
+{
+  "entities": {
+    "GameUpdate": {
+      "title": "GameUpdate",
+      "description": "Live score override or custom game entry managed by the authorized site administrator and broadcast in real time to all visitors.",
+      "type": "object",
+      "properties": {
+        "gameId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Matches the Firestore document ID and identifies either an overridden base game or a new custom game."
+        },
+        "isCustom": {
+          "type": "boolean",
+          "description": "True if this document defines a newly added game; false if it overrides an existing curated or live-feed game."
+        },
+        "isPublished": {
+          "type": "boolean",
+          "description": "Always true for published scoreboard entries so public list queries evaluate resource.data explicitly."
+        },
+        "scope": {
+          "type": "string",
+          "enum": ["local", "national"],
+          "description": "Whether the game belongs in San Diego Local or National major sports."
+        },
+        "league": {
+          "type": "string",
+          "enum": [
+            "MLB",
+            "MLS",
+            "NWSL",
+            "NCAAF",
+            "NCAAM",
+            "NCAAW",
+            "AHL",
+            "NLL",
+            "MASL",
+            "GLEAGUE",
+            "IFL",
+            "WNFC",
+            "JUCO",
+            "PREP",
+            "NFL",
+            "NBA",
+            "WNBA",
+            "NHL",
+            "EPL",
+            "CFP"
+          ],
+          "description": "League identifier."
+        },
+        "category": {
+          "type": "string",
+          "enum": ["pro", "college", "soccer", "arena"],
+          "description": "Primary display category for filtering."
+        },
+        "sanDiegoTeamId": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-z0-9\\-]*$",
+          "description": "Optional San Diego team identifier when linked to one of the 36 local teams."
+        },
+        "eventName": {
+          "type": "string",
+          "maxLength": 100,
+          "description": "Optional special event or bowl name."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["upcoming", "live", "final"],
+          "description": "Current game state."
+        },
+        "statusText": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "description": "Clock or status label such as Q3 4:12, Final, or Final OT."
+        },
+        "dateLabel": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "description": "Short display date label."
+        },
+        "timeLabel": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "description": "Start time or status display label."
+        },
+        "isoDate": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 40,
+          "description": "ISO-8601 date string used for sorting."
+        },
+        "venueName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Venue or stadium name."
+        },
+        "network": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "description": "Broadcast network or stream label."
+        },
+        "headlineNote": {
+          "type": "string",
+          "maxLength": 240,
+          "description": "Short game summary or live highlight note."
+        },
+        "awayCode": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 8,
+          "pattern": "^[A-Z0-9]+$",
+          "description": "Away team scoreboard abbreviation."
+        },
+        "awayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Away team display name."
+        },
+        "awayRecord": {
+          "type": "string",
+          "maxLength": 32,
+          "description": "Away team record string."
+        },
+        "awayScore": {
+          "type": "number",
+          "description": "Away team score (null when upcoming, 0..300 integer when active/final)."
+        },
+        "awayColor": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 16,
+          "pattern": "^#[0-9a-fA-F]{3,8}$",
+          "description": "Away team hex color."
+        },
+        "homeCode": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 8,
+          "pattern": "^[A-Z0-9]+$",
+          "description": "Home team scoreboard abbreviation."
+        },
+        "homeName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Home team display name."
+        },
+        "homeRecord": {
+          "type": "string",
+          "maxLength": 32,
+          "description": "Home team record string."
+        },
+        "homeScore": {
+          "type": "number",
+          "description": "Home team score (null when upcoming, 0..300 integer when active/final)."
+        },
+        "homeColor": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 16,
+          "pattern": "^#[0-9a-fA-F]{3,8}$",
+          "description": "Home team hex color."
+        },
+        "createdByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "Immutable Firebase Auth UID of the admin who created the document."
+        },
+        "updatedByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "Firebase Auth UID of the admin who last updated the document."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set at creation and immutable thereafter."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp updated on every write."
+        }
+      },
+      "required": [
+        "gameId",
+        "isCustom",
+        "isPublished",
+        "scope",
+        "league",
+        "category",
+        "status",
+        "statusText",
+        "dateLabel",
+        "timeLabel",
+        "isoDate",
+        "venueName",
+        "network",
+        "headlineNote",
+        "awayCode",
+        "awayName",
+        "awayRecord",
+        "awayScore",
+        "awayColor",
+        "homeCode",
+        "homeName",
+        "homeRecord",
+        "homeScore",
+        "homeColor",
+        "createdByUid",
+        "updatedByUid",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/gameUpdates/{gameId}": {
+      "schema": { "$ref": "#/entities/GameUpdate" },
+      "description": "Published live score overrides and custom games (Prep, IFL, WNFC, JuCo, local, and national) writable strictly by the verified admin account sdfootballnetwork@gmail.com."
+    }
+  }
+}

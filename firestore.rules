@@ -1,0 +1,153 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net: Default-deny catch-all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Reusable Hardened Global Primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return isSignedIn()
+        && request.auth.token.email == 'sdfootballnetwork@gmail.com'
+        && request.auth.token.email_verified == true;
+    }
+
+    function isValidLeague(val) {
+      return val is string && val in [
+        'MLB', 'MLS', 'NWSL', 'NCAAF', 'NCAAM', 'NCAAW',
+        'AHL', 'NLL', 'MASL', 'GLEAGUE', 'IFL', 'WNFC', 'JUCO', 'PREP',
+        'NFL', 'NBA', 'WNBA', 'NHL', 'EPL', 'CFP'
+      ];
+    }
+
+    function isValidCategory(val) {
+      return val is string && val in ['pro', 'college', 'soccer', 'arena'];
+    }
+
+    function isValidStatus(val) {
+      return val is string && val in ['upcoming', 'live', 'final'];
+    }
+
+    function isValidScope(val) {
+      return val is string && val in ['local', 'national'];
+    }
+
+    function isValidScore(val) {
+      return val == null || (val is int && val >= 0 && val <= 300);
+    }
+
+    function isValidHexColor(val) {
+      return val is string && val.size() >= 4 && val.size() <= 16 && val.matches('^#[0-9a-fA-F]{3,8}$');
+    }
+
+    function isValidOptionalString(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    function isValidGameUpdate(data, docId) {
+      return data.keys().hasAll([
+        'gameId', 'isCustom', 'isPublished', 'scope', 'league', 'category',
+        'status', 'statusText', 'dateLabel', 'timeLabel', 'isoDate',
+        'venueName', 'network', 'headlineNote',
+        'awayCode', 'awayName', 'awayRecord', 'awayScore', 'awayColor',
+        'homeCode', 'homeName', 'homeRecord', 'homeScore', 'homeColor',
+        'createdByUid', 'updatedByUid', 'createdAt', 'updatedAt'
+      ])
+      && data.keys().hasOnly([
+        'gameId', 'isCustom', 'isPublished', 'scope', 'league', 'category',
+        'sanDiegoTeamId', 'eventName',
+        'status', 'statusText', 'dateLabel', 'timeLabel', 'isoDate',
+        'venueName', 'network', 'headlineNote',
+        'awayCode', 'awayName', 'awayRecord', 'awayScore', 'awayColor',
+        'homeCode', 'homeName', 'homeRecord', 'homeScore', 'homeColor',
+        'createdByUid', 'updatedByUid', 'createdAt', 'updatedAt'
+      ])
+      && isValidId(data.gameId)
+      && data.gameId == docId
+      && data.isCustom is bool
+      && data.isPublished is bool
+      && data.isPublished == true
+      && isValidScope(data.scope)
+      && isValidLeague(data.league)
+      && isValidCategory(data.category)
+      && (!('sanDiegoTeamId' in data) || (data.sanDiegoTeamId is string && data.sanDiegoTeamId.size() <= 64 && data.sanDiegoTeamId.matches('^[a-z0-9\\-]*$')))
+      && isValidOptionalString(data, 'eventName', 100)
+      && isValidStatus(data.status)
+      && data.statusText is string && data.statusText.size() >= 1 && data.statusText.size() <= 60
+      && data.dateLabel is string && data.dateLabel.size() >= 1 && data.dateLabel.size() <= 40
+      && data.timeLabel is string && data.timeLabel.size() >= 1 && data.timeLabel.size() <= 40
+      && data.isoDate is string && data.isoDate.size() >= 10 && data.isoDate.size() <= 40
+      && data.venueName is string && data.venueName.size() >= 1 && data.venueName.size() <= 120
+      && data.network is string && data.network.size() >= 1 && data.network.size() <= 60
+      && data.headlineNote is string && data.headlineNote.size() <= 240
+      && data.awayCode is string && data.awayCode.size() >= 1 && data.awayCode.size() <= 8 && data.awayCode.matches('^[A-Z0-9]+$')
+      && data.awayName is string && data.awayName.size() >= 1 && data.awayName.size() <= 80
+      && data.awayRecord is string && data.awayRecord.size() <= 32
+      && isValidScore(data.awayScore)
+      && isValidHexColor(data.awayColor)
+      && data.homeCode is string && data.homeCode.size() >= 1 && data.homeCode.size() <= 8 && data.homeCode.matches('^[A-Z0-9]+$')
+      && data.homeName is string && data.homeName.size() >= 1 && data.homeName.size() <= 80
+      && data.homeRecord is string && data.homeRecord.size() <= 32
+      && isValidScore(data.homeScore)
+      && isValidHexColor(data.homeColor)
+      && data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128
+      && data.updatedByUid is string && data.updatedByUid.size() >= 1 && data.updatedByUid.size() <= 128
+      && data.updatedByUid == request.auth.uid
+      && data.createdAt is timestamp
+      && data.updatedAt is timestamp;
+    }
+
+    // Collection: /gameUpdates/{gameId}
+    match /gameUpdates/{gameId} {
+      // Public live scoreboard reads (non-PII published entries only, explicitly checking resource.data)
+      allow get: if isValidId(gameId) && (resource.data.isPublished == true || isAdmin());
+      allow list: if resource.data.isPublished == true || isAdmin();
+
+      // Admin-only create: (1) Auth/Admin, (2) Path & Schema validation, (3) Identity & Server Timestamps
+      allow create: if isAdmin()
+        && isValidId(gameId)
+        && isValidGameUpdate(incoming(), gameId)
+        && incoming().createdByUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      // Admin-only update: Validation helper first, immutable fields locked, explicit affectedKeys allowlist
+      allow update: if isAdmin()
+        && isValidId(gameId)
+        && isValidGameUpdate(incoming(), gameId)
+        && incoming().gameId == existing().gameId
+        && incoming().isCustom == existing().isCustom
+        && incoming().createdByUid == existing().createdByUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'scope', 'league', 'category', 'sanDiegoTeamId', 'eventName',
+          'status', 'statusText', 'dateLabel', 'timeLabel', 'isoDate',
+          'venueName', 'network', 'headlineNote',
+          'awayCode', 'awayName', 'awayRecord', 'awayScore', 'awayColor',
+          'homeCode', 'homeName', 'homeRecord', 'homeScore', 'homeColor',
+          'updatedByUid', 'updatedAt'
+        ]);
+
+      // Admin-only delete (revert override or remove custom game)
+      allow delete: if isAdmin() && isValidId(gameId);
+    }
+  }
+}

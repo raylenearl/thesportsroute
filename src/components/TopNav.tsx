@@ -2,7 +2,7 @@ import { Instagram, Search } from 'lucide-react';
 import type { NavTab } from '../types';
 
 interface TopNavProps {
-  activeTab: NavTab;
+  activeTab: NavTab | null;
   onSelectTab: (tab: NavTab) => void;
   onOpenSearch: () => void;
 }
