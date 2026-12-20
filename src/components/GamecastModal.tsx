@@ -61,6 +61,7 @@ export function GamecastModal({ game, onClose, onSelectTeam }: GamecastModalProp
                 teamId={game.away.teamId}
                 code={game.away.code}
                 color={game.away.color}
+                league={game.league}
                 size="lg"
               />
               {game.away.teamId ? (
@@ -102,6 +103,7 @@ export function GamecastModal({ game, onClose, onSelectTeam }: GamecastModalProp
                 teamId={game.home.teamId}
                 code={game.home.code}
                 color={game.home.color}
+                league={game.league}
                 size="lg"
               />
               {game.home.teamId ? (
@@ -170,7 +172,7 @@ export function GamecastModal({ game, onClose, onSelectTeam }: GamecastModalProp
             <div className="text-[11px] font-semibold text-[#595c60]">
               {game.status === 'upcoming'
                 ? 'Player to Watch'
-                : game.isSanDiegoEvent
+                : game.isSanDiegoEvent || game.scope === 'national'
                   ? 'Top Performer'
                   : 'Top San Diego Performer'}
             </div>

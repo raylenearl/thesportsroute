@@ -1,11 +1,12 @@
 import { useState } from 'react';
-import type { TeamId } from '../types';
+import type { LeagueId, TeamId } from '../types';
 
 interface TeamLogoProps {
   teamId?: TeamId;
   code: string;
   color: string;
   accentColor?: string;
+  league?: LeagueId;
   size?: 'xs' | 'sm' | 'md' | 'lg' | 'xl';
 }
 
@@ -84,8 +85,89 @@ const OPPONENT_CODE_LOGOS: Record<string, string> = {
   SKC: 'https://a.espncdn.com/i/teamlogos/soccer/500/186.png',
 };
 
-export function getTeamLogoSrc(teamId?: TeamId, code?: string): string | undefined {
+const LEAGUE_CODE_LOGOS: Partial<Record<Exclude<LeagueId, 'ALL'>, Record<string, string>>> = {
+  NFL: {
+    BUF: 'https://a.espncdn.com/i/teamlogos/nfl/500/buf.png',
+    CHI: 'https://a.espncdn.com/i/teamlogos/nfl/500/chi.png',
+    SEA: 'https://a.espncdn.com/i/teamlogos/nfl/500/sea.png',
+    PHI: 'https://a.espncdn.com/i/teamlogos/nfl/500/phi.png',
+    BAL: 'https://a.espncdn.com/i/teamlogos/nfl/500/bal.png',
+    PIT: 'https://a.espncdn.com/i/teamlogos/nfl/500/pit.png',
+    DAL: 'https://a.espncdn.com/i/teamlogos/nfl/500/dal.png',
+    LAR: 'https://a.espncdn.com/i/teamlogos/nfl/500/lar.png',
+    DET: 'https://a.espncdn.com/i/teamlogos/nfl/500/det.png',
+    MIN: 'https://a.espncdn.com/i/teamlogos/nfl/500/min.png',
+    SF: 'https://a.espncdn.com/i/teamlogos/nfl/500/sf.png',
+    DEN: 'https://a.espncdn.com/i/teamlogos/nfl/500/den.png',
+    CIN: 'https://a.espncdn.com/i/teamlogos/nfl/500/cin.png',
+    JAX: 'https://a.espncdn.com/i/teamlogos/nfl/500/jax.png',
+    NYG: 'https://a.espncdn.com/i/teamlogos/nfl/500/nyg.png',
+    CAR: 'https://a.espncdn.com/i/teamlogos/nfl/500/car.png',
+  },
+  NBA: {
+    LAL: 'https://a.espncdn.com/i/teamlogos/nba/500/lal.png',
+    DEN: 'https://a.espncdn.com/i/teamlogos/nba/500/den.png',
+    CHI: 'https://a.espncdn.com/i/teamlogos/nba/500/chi.png',
+    DAL: 'https://a.espncdn.com/i/teamlogos/nba/500/dal.png',
+    ORL: 'https://a.espncdn.com/i/teamlogos/nba/500/orl.png',
+    ATL: 'https://a.espncdn.com/i/teamlogos/nba/500/atl.png',
+    POR: 'https://a.espncdn.com/i/teamlogos/nba/500/por.png',
+    CHA: 'https://a.espncdn.com/i/teamlogos/nba/500/cha.png',
+    DET: 'https://a.espncdn.com/i/teamlogos/nba/500/det.png',
+    BOS: 'https://a.espncdn.com/i/teamlogos/nba/500/bos.png',
+    GSW: 'https://a.espncdn.com/i/teamlogos/nba/500/gs.png',
+    MIL: 'https://a.espncdn.com/i/teamlogos/nba/500/mil.png',
+    PHI: 'https://a.espncdn.com/i/teamlogos/nba/500/phi.png',
+  },
+  WNBA: {
+    ATL: 'https://a.espncdn.com/i/teamlogos/wnba/500/atl.png',
+    GSV: 'https://a.espncdn.com/i/teamlogos/wnba/500/gs.png',
+  },
+  NHL: {
+    EDM: 'https://a.espncdn.com/i/teamlogos/nhl/500/edm.png',
+    UTA: 'https://a.espncdn.com/i/teamlogos/nhl/500/utah.png',
+    MTL: 'https://a.espncdn.com/i/teamlogos/nhl/500/mtl.png',
+    MIN: 'https://a.espncdn.com/i/teamlogos/nhl/500/min.png',
+    SJS: 'https://a.espncdn.com/i/teamlogos/nhl/500/sj.png',
+    VAN: 'https://a.espncdn.com/i/teamlogos/nhl/500/van.png',
+    TBL: 'https://a.espncdn.com/i/teamlogos/nhl/500/tb.png',
+    TOR: 'https://a.espncdn.com/i/teamlogos/nhl/500/tor.png',
+    CBJ: 'https://a.espncdn.com/i/teamlogos/nhl/500/cbj.png',
+    LAK: 'https://a.espncdn.com/i/teamlogos/nhl/500/la.png',
+  },
+  MLB: {
+    MIL: 'https://a.espncdn.com/i/teamlogos/mlb/500/mil.png',
+    TB: 'https://a.espncdn.com/i/teamlogos/mlb/500/tb.png',
+    CHC: 'https://a.espncdn.com/i/teamlogos/mlb/500/chc.png',
+    LAD: 'https://a.espncdn.com/i/teamlogos/mlb/500/lad.png',
+  },
+  CFP: {
+    BSU: 'https://a.espncdn.com/i/teamlogos/ncaa/500/68.png',
+    TEX: 'https://a.espncdn.com/i/teamlogos/ncaa/500/251.png',
+    TTU: 'https://a.espncdn.com/i/teamlogos/ncaa/500/2641.png',
+    MIA: 'https://a.espncdn.com/i/teamlogos/ncaa/500/2390.png',
+    IOWA: 'https://a.espncdn.com/i/teamlogos/ncaa/500/2294.png',
+    TENN: 'https://a.espncdn.com/i/teamlogos/ncaa/500/2633.png',
+    IND: 'https://a.espncdn.com/i/teamlogos/ncaa/500/84.png',
+    BYU: 'https://a.espncdn.com/i/teamlogos/ncaa/500/252.png',
+  },
+  EPL: {
+    LIV: 'https://a.espncdn.com/i/teamlogos/soccer/500/364.png',
+    TOT: 'https://a.espncdn.com/i/teamlogos/soccer/500/367.png',
+    MCI: 'https://a.espncdn.com/i/teamlogos/soccer/500/382.png',
+    HUL: 'https://a.espncdn.com/i/teamlogos/soccer/500/306.png',
+  },
+};
+
+export function getTeamLogoSrc(
+  teamId?: TeamId,
+  code?: string,
+  league?: LeagueId
+): string | undefined {
   if (teamId && TEAM_LOGO_PATHS[teamId]) return TEAM_LOGO_PATHS[teamId];
+  if (league && league !== 'ALL' && code && LEAGUE_CODE_LOGOS[league]?.[code]) {
+    return LEAGUE_CODE_LOGOS[league]![code];
+  }
   if (code && OPPONENT_CODE_LOGOS[code]) return OPPONENT_CODE_LOGOS[code];
   return undefined;
 }
@@ -95,10 +177,11 @@ export function TeamLogo({
   code,
   color,
   accentColor = '#ffffff',
+  league,
   size = 'sm',
 }: TeamLogoProps) {
   const [failed, setFailed] = useState(false);
-  const src = getTeamLogoSrc(teamId, code);
+  const src = getTeamLogoSrc(teamId, code, league);
   const display = code.length > 4 ? code.slice(0, 3) : code;
   const sizeCls = SIZE_CLASSES[size];
 

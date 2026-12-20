@@ -1,26 +1,31 @@
 import { useState } from 'react';
 import type { Article, Game, StandingsGroup, TeamId } from '../types';
+import { TeamLogo } from './TeamLogo';
 
 interface RightRailProps {
   articles: Article[];
   standings: StandingsGroup[];
   upcomingGames: Game[];
+  nationalGames?: Game[];
   onSelectArticle: (article: Article) => void;
   onSelectGame: (game: Game) => void;
   onSelectTeam: (teamId: TeamId) => void;
   onOpenStandings: () => void;
   onOpenSchedule: () => void;
+  onOpenNationalScores?: () => void;
 }
 
 export function RightRail({
   articles,
   standings,
   upcomingGames,
+  nationalGames = [],
   onSelectArticle,
   onSelectGame,
   onSelectTeam,
   onOpenStandings,
   onOpenSchedule,
+  onOpenNationalScores,
 }: RightRailProps) {
   const [miniTab, setMiniTab] = useState<'pro' | 'college' | 'arena'>('pro');
 
@@ -28,6 +33,7 @@ export function RightRail({
   const visibleStandings = standings.filter((s) => s.miniGroup === miniTab).slice(0, 3);
   const bowlGames = upcomingGames.filter((g) => g.isSanDiegoEvent);
   const nextGames = upcomingGames.filter((g) => !g.isSanDiegoEvent).slice(0, 4);
+  const nationalHighlights = nationalGames.filter((g) => g.status === 'final').slice(0, 6);
 
   return (
     <aside className="space-y-4 w-full xl:w-[308px] shrink-0">
@@ -205,6 +211,73 @@ export function RightRail({
           ))}
         </ul>
       </div>
+
+      {nationalHighlights.length > 0 && (
+        <div className="espn-card overflow-hidden">
+          <div className="px-4 py-3 border-b border-[#e9eaec] flex items-center justify-between">
+            <h2 className="text-[14px] font-bold tracking-tight text-[#151617] font-body">
+              National Snapshot
+            </h2>
+            {onOpenNationalScores && (
+              <button
+                type="button"
+                onClick={onOpenNationalScores}
+                className="text-[11px] font-semibold text-[#cc0000] hover:underline cursor-pointer whitespace-nowrap"
+              >
+                All Scores
+              </button>
+            )}
+          </div>
+          <ul className="divide-y divide-[#e9eaec]">
+            {nationalHighlights.map((game) => {
+              const awayWon =
+                game.away.score !== null &&
+                game.home.score !== null &&
+                game.away.score > game.home.score;
+              const homeWon =
+                game.away.score !== null &&
+                game.home.score !== null &&
+                game.home.score > game.away.score;
+              return (
+                <li key={game.id}>
+                  <button
+                    type="button"
+                    onClick={() => onSelectGame(game)}
+                    className="w-full px-4 py-2.5 text-left hover:bg-[#f7f8f9] transition-colors cursor-pointer"
+                  >
+                    <div className="flex items-center justify-between text-[10px] font-semibold text-[#767a80] mb-1">
+                      <span>{game.league}</span>
+                      <span>{game.statusText}</span>
+                    </div>
+                    <div className="flex items-center justify-between gap-2 text-xs">
+                      <span className="flex items-center gap-1.5 min-w-0">
+                        <TeamLogo code={game.away.code} color={game.away.color} league={game.league} size="xs" />
+                        <span className={awayWon ? 'font-bold text-[#151617]' : 'text-[#595c60]'}>
+                          {game.away.code}
+                        </span>
+                      </span>
+                      <span className={`font-mono-num ${awayWon ? 'font-bold text-[#151617]' : 'text-[#595c60]'}`}>
+                        {game.away.score}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between gap-2 text-xs mt-1">
+                      <span className="flex items-center gap-1.5 min-w-0">
+                        <TeamLogo code={game.home.code} color={game.home.color} league={game.league} size="xs" />
+                        <span className={homeWon ? 'font-bold text-[#151617]' : 'text-[#595c60]'}>
+                          {game.home.code}
+                        </span>
+                      </span>
+                      <span className={`font-mono-num ${homeWon ? 'font-bold text-[#151617]' : 'text-[#595c60]'}`}>
+                        {game.home.score}
+                      </span>
+                    </div>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      )}
     </aside>
   );
 }

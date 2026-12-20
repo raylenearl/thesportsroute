@@ -1,15 +1,17 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { Game, LeagueId, TeamId } from '../types';
 import { filterGames, groupGamesByStatus } from '../utils/sportsLogic';
 import { TeamLogo } from './TeamLogo';
 
 interface ScoresViewProps {
   games: Game[];
+  nationalGames?: Game[];
+  initialScope?: 'local' | 'national' | 'all';
   onSelectGame: (game: Game) => void;
   onSelectTeam: (teamId: TeamId) => void;
 }
 
-const LEAGUES: { id: LeagueId; label: string }[] = [
+const LOCAL_LEAGUES: { id: LeagueId; label: string }[] = [
   { id: 'ALL', label: 'All Leagues' },
   { id: 'MLB', label: 'MLB' },
   { id: 'MLS', label: 'MLS' },
@@ -26,32 +28,154 @@ const LEAGUES: { id: LeagueId; label: string }[] = [
   { id: 'JUCO', label: 'SD JuCo' },
 ];
 
-export function ScoresView({ games, onSelectGame, onSelectTeam }: ScoresViewProps) {
+const NATIONAL_LEAGUES: { id: LeagueId; label: string }[] = [
+  { id: 'ALL', label: 'All Major Sports' },
+  { id: 'NFL', label: 'NFL' },
+  { id: 'NBA', label: 'NBA' },
+  { id: 'NHL', label: 'NHL' },
+  { id: 'CFP', label: 'CFP Playoff' },
+  { id: 'MLB', label: 'MLB' },
+  { id: 'WNBA', label: 'WNBA' },
+  { id: 'EPL', label: 'Premier League' },
+];
+
+const ALL_LEAGUES: { id: LeagueId; label: string }[] = [
+  { id: 'ALL', label: 'All Sports' },
+  { id: 'NFL', label: 'NFL' },
+  { id: 'MLB', label: 'MLB' },
+  { id: 'NBA', label: 'NBA' },
+  { id: 'WNBA', label: 'WNBA' },
+  { id: 'NHL', label: 'NHL' },
+  { id: 'CFP', label: 'CFP' },
+  { id: 'EPL', label: 'EPL' },
+  { id: 'MLS', label: 'MLS' },
+  { id: 'NWSL', label: 'NWSL' },
+  { id: 'NCAAM', label: 'NCAA MBB' },
+  { id: 'NCAAW', label: 'NCAA WBB' },
+  { id: 'NCAAF', label: 'NCAA FB' },
+  { id: 'AHL', label: 'AHL' },
+  { id: 'NLL', label: 'NLL' },
+  { id: 'MASL', label: 'MASL' },
+  { id: 'GLEAGUE', label: 'G League' },
+  { id: 'IFL', label: 'IFL' },
+  { id: 'WNFC', label: 'WNFC' },
+  { id: 'JUCO', label: 'SD JuCo' },
+];
+
+export function ScoresView({
+  games,
+  nationalGames = [],
+  initialScope = 'local',
+  onSelectGame,
+  onSelectTeam,
+}: ScoresViewProps) {
+  const [scope, setScope] = useState<'local' | 'national' | 'all'>(initialScope);
   const [league, setLeague] = useState<LeagueId>('ALL');
 
-  const filtered = filterGames(games, { league });
+  useEffect(() => {
+    setScope(initialScope);
+    setLeague('ALL');
+  }, [initialScope]);
+
+  const activePool =
+    scope === 'local'
+      ? games
+      : scope === 'national'
+        ? nationalGames
+        : [...games, ...nationalGames];
+
+  const leagueOptions =
+    scope === 'local'
+      ? LOCAL_LEAGUES
+      : scope === 'national'
+        ? NATIONAL_LEAGUES
+        : ALL_LEAGUES;
+
+  const filtered = filterGames(activePool, { league });
   const grouped = groupGamesByStatus(filtered);
 
   const sections: { key: string; title: string; items: Game[] }[] = [
     { key: 'live', title: 'Live Now', items: grouped.live },
-    { key: 'upcoming', title: 'Upcoming San Diego Matchups', items: grouped.upcoming },
-    { key: 'final', title: 'Recent Finals & 2026 Highlights', items: grouped.final },
+    {
+      key: 'upcoming',
+      title:
+        scope === 'local'
+          ? 'Upcoming San Diego Matchups'
+          : scope === 'national'
+            ? 'Upcoming Major Matchups'
+            : 'Upcoming Matchups',
+      items: grouped.upcoming,
+    },
+    {
+      key: 'final',
+      title:
+        scope === 'local'
+          ? 'Recent Finals & 2026 Highlights'
+          : scope === 'national'
+            ? 'Recent National Finals & 2026 Champions'
+            : 'Recent Finals & 2026 Highlights',
+      items: grouped.final,
+    },
   ].filter((section) => section.items.length > 0);
 
   return (
     <div className="space-y-5">
-      <div className="espn-card p-5 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-        <div>
-          <h1 className="text-3xl font-bold tracking-tight text-[#151617]">
-            San Diego Scoreboard
-          </h1>
-          <p className="text-sm text-[#595c60] mt-1">
-            Live scores, final box scores, and upcoming tipoffs across every San Diego pro and college team.
-          </p>
+      <div className="espn-card p-5 space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+          <div>
+            <h1 className="text-3xl font-bold tracking-tight text-[#151617]">
+              {scope === 'local'
+                ? 'San Diego Scoreboard'
+                : scope === 'national'
+                  ? 'Major Sports Scoreboard'
+                  : 'All Sports Scoreboard'}
+            </h1>
+            <p className="text-sm text-[#595c60] mt-1">
+              {scope === 'local'
+                ? 'Live scores, final box scores, and upcoming tipoffs across every San Diego pro and college team.'
+                : scope === 'national'
+                  ? 'NFL, NBA, NHL, CFP Playoff, MLB, WNBA, and Premier League scores and key results.'
+                  : 'San Diego local teams alongside major national and international sports.'}
+            </p>
+          </div>
+
+          {nationalGames.length > 0 && (
+            <div
+              className="inline-flex rounded-lg border border-[#dcdee0] bg-[#f4f5f6] p-1 self-start sm:self-auto"
+              role="tablist"
+              aria-label="Scoreboard scope"
+            >
+              {(
+                [
+                  { id: 'local', label: 'San Diego' },
+                  { id: 'national', label: 'National' },
+                  { id: 'all', label: 'All Sports' },
+                ] as const
+              ).map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={scope === item.id}
+                  onClick={() => {
+                    setScope(item.id);
+                    setLeague('ALL');
+                  }}
+                  className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+                    scope === item.id
+                      ? 'bg-white text-[#151617] shadow-sm'
+                      : 'text-[#595c60] hover:text-[#151617]'
+                  }`}
+                >
+                  {item.label}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
 
-        <div className="flex flex-wrap gap-1.5">
-          {LEAGUES.map((opt) => (
+        <div className="flex flex-wrap gap-1.5 pt-1 border-t border-[#e9eaec]">
+          {leagueOptions.map((opt) => (
             <button
               key={opt.id}
               type="button"
@@ -76,7 +200,7 @@ export function ScoresView({ games, onSelectGame, onSelectTeam }: ScoresViewProp
             onClick={() => setLeague('ALL')}
             className="mt-3 px-4 py-2 bg-[#cc0000] text-white text-xs font-semibold rounded-md cursor-pointer"
           >
-            Show All San Diego Games
+            Show All Games
           </button>
         </div>
       ) : (
@@ -136,6 +260,7 @@ export function ScoresView({ games, onSelectGame, onSelectTeam }: ScoresViewProp
                                 teamId={p.teamId}
                                 code={p.code}
                                 color={p.color}
+                                league={game.league}
                                 size="md"
                               />
                               <div className="min-w-0">

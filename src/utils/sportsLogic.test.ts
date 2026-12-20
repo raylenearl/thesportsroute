@@ -8,6 +8,11 @@ import {
   SD_TEAMS,
   SD_VENUES,
 } from '../data/sdSportsData';
+import {
+  NATIONAL_ARTICLES,
+  NATIONAL_GAMES,
+  NATIONAL_STANDINGS,
+} from '../data/nationalSportsData';
 import type { Game } from '../types';
 import {
   filterArticles,
@@ -370,4 +375,34 @@ test('December 19, 2026 final scores, records, and AI-photo removal are accurate
   assert.equal(clippersGbo.away.score, 116);
   assert.equal(clippersGbo.home.score, 121);
   assert.equal(SD_TEAMS.find((t) => t.id === 'clippers')?.record, '11-4');
+});
+
+test('national sports cover NFL, MLB, NBA, WNBA, NHL, CFP, and EPL without polluting San Diego local data', () => {
+  const requiredLeagues = ['NFL', 'MLB', 'NBA', 'WNBA', 'NHL', 'CFP', 'EPL'] as const;
+
+  for (const league of requiredLeagues) {
+    assert.ok(
+      NATIONAL_GAMES.some((g) => g.league === league),
+      `Expected national game for ${league}`
+    );
+    assert.ok(
+      NATIONAL_ARTICLES.some((a) => a.league === league),
+      `Expected national article for ${league}`
+    );
+  }
+
+  assert.ok(NATIONAL_GAMES.every((g) => g.scope === 'national'));
+  assert.ok(NATIONAL_ARTICLES.every((a) => a.scope === 'national'));
+  assert.ok(NATIONAL_STANDINGS.every((s) => s.miniGroup === 'national'));
+  assert.ok(NATIONAL_STANDINGS.some((s) => s.league === 'NFL'));
+  assert.ok(NATIONAL_STANDINGS.some((s) => s.league === 'NBA'));
+
+  const bills = NATIONAL_GAMES.find((g) => g.id === 'nat-nfl-chi-buf-2026')!;
+  assert.equal(bills.away.score, 28);
+  assert.equal(bills.home.score, 34);
+  assert.equal(bills.status, 'final');
+
+  const valkyries = NATIONAL_GAMES.find((g) => g.id === 'nat-wnba-g7-2026')!;
+  assert.equal(valkyries.home.score, 68);
+  assert.equal(valkyries.away.score, 63);
 });

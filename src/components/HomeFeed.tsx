@@ -1,9 +1,11 @@
+import { useState } from 'react';
 import { Bookmark } from 'lucide-react';
-import type { Article, Game, SportCategory, Team, TeamId } from '../types';
+import type { Article, Game, LeagueId, SportCategory, Team, TeamId } from '../types';
 import { EditorialVisual } from './EditorialVisual';
 
 interface HomeFeedProps {
   articles: Article[];
+  nationalArticles?: Article[];
   teams: Team[];
   liveGames: Game[];
   tonightGames: Game[];
@@ -15,6 +17,7 @@ interface HomeFeedProps {
   onToggleSave: (articleId: string) => void;
   onSelectTeam: (teamId: TeamId) => void;
   onSelectGame: (game: Game) => void;
+  onOpenNationalScores?: () => void;
 }
 
 const CATEGORY_TABS: { id: SportCategory; label: string }[] = [
@@ -25,8 +28,20 @@ const CATEGORY_TABS: { id: SportCategory; label: string }[] = [
   { id: 'arena', label: 'Arena & Ice' },
 ];
 
+const NATIONAL_LEAGUE_PILLS: { id: LeagueId; label: string }[] = [
+  { id: 'ALL', label: 'All' },
+  { id: 'NFL', label: 'NFL' },
+  { id: 'NBA', label: 'NBA' },
+  { id: 'NHL', label: 'NHL' },
+  { id: 'MLB', label: 'MLB' },
+  { id: 'WNBA', label: 'WNBA' },
+  { id: 'CFP', label: 'CFP' },
+  { id: 'EPL', label: 'EPL' },
+];
+
 export function HomeFeed({
   articles,
+  nationalArticles = [],
   teams,
   liveGames,
   tonightGames,
@@ -38,10 +53,17 @@ export function HomeFeed({
   onToggleSave,
   onSelectTeam,
   onSelectGame,
+  onOpenNationalScores,
 }: HomeFeedProps) {
+  const [natLeague, setNatLeague] = useState<LeagueId>('ALL');
+
   const leadArticle = articles[0];
   const secondaryArticles = articles.slice(1, 3);
   const feedArticles = articles.slice(3);
+
+  const visibleNationalArticles = nationalArticles.filter(
+    (a) => natLeague === 'ALL' || a.league === natLeague
+  );
 
   const findTeam = (id?: TeamId) => (id ? teams.find((t) => t.id === id) : undefined);
 
@@ -75,7 +97,7 @@ export function HomeFeed({
         </div>
 
         <span className="text-[11px] font-medium text-[#767a80] whitespace-nowrap">
-          San Diego, CA only · {articles.length} stories
+          San Diego first · {articles.length} local stories
         </span>
       </div>
 
@@ -363,6 +385,106 @@ export function HomeFeed({
                           <span aria-hidden="true">·</span>
                           <span>{article.readTime}</span>
                         </div>
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+            </section>
+          )}
+
+          {nationalArticles.length > 0 && category === 'all' && (
+            <section className="espn-card overflow-hidden">
+              <div className="px-5 py-3.5 border-b border-[#e9eaec] flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 className="text-[15px] font-bold tracking-tight text-[#151617] font-body">
+                    Around the Leagues
+                  </h2>
+                  <p className="text-[11px] text-[#767a80]">
+                    Major national stories · NFL, MLB, NBA, WNBA, NHL, CFP &amp; EPL
+                  </p>
+                </div>
+                {onOpenNationalScores && (
+                  <button
+                    type="button"
+                    onClick={onOpenNationalScores}
+                    className="text-xs font-semibold text-[#cc0000] hover:underline cursor-pointer whitespace-nowrap"
+                  >
+                    National Scores
+                  </button>
+                )}
+              </div>
+
+              <div className="px-4 sm:px-5 py-2.5 border-b border-[#e9eaec] bg-[#fafafa] flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+                {NATIONAL_LEAGUE_PILLS.map((pill) => (
+                  <button
+                    key={pill.id}
+                    type="button"
+                    onClick={() => setNatLeague(pill.id)}
+                    className={`px-2.5 py-1 rounded text-[11px] font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                      natLeague === pill.id
+                        ? 'bg-[#2b2c2d] text-white'
+                        : 'bg-white border border-[#dcdee0] text-[#45484c] hover:bg-[#f2f3f5]'
+                    }`}
+                  >
+                    {pill.label}
+                  </button>
+                ))}
+              </div>
+
+              <div className="p-4 grid grid-cols-1 md:grid-cols-2 gap-4 bg-white">
+                {visibleNationalArticles.map((article) => {
+                  const isSaved = savedIds.includes(article.id);
+                  return (
+                    <article
+                      key={article.id}
+                      className="bg-white rounded-lg border border-[#e9eaec] p-3.5 flex flex-col justify-between group hover:border-[#cfd2d6] hover:bg-[#fafafa] transition-colors"
+                    >
+                      <div>
+                        <button
+                          type="button"
+                          onClick={() => onSelectArticle(article)}
+                          className="w-full rounded-md overflow-hidden mb-3 block cursor-pointer"
+                        >
+                          <EditorialVisual
+                            article={article}
+                            aspectClass="aspect-[16/9]"
+                          />
+                        </button>
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[11px] font-semibold text-[#595c60] truncate">
+                            {article.kicker}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => onToggleSave(article.id)}
+                            aria-label={isSaved ? 'Remove bookmark' : 'Save story'}
+                            className={`p-1 rounded hover:bg-[#eaecef] cursor-pointer shrink-0 ${
+                              isSaved ? 'text-[#cc0000]' : 'text-[#595c60]'
+                            }`}
+                          >
+                            <Bookmark className={`w-3.5 h-3.5 ${isSaved ? 'fill-current' : ''}`} />
+                          </button>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => onSelectArticle(article)}
+                          className="mt-1 text-left block cursor-pointer"
+                        >
+                          <h3 className="text-[16px] font-bold leading-snug text-[#151617] group-hover:text-[#cc0000] transition-colors">
+                            {article.title}
+                          </h3>
+                          <p className="mt-1 text-[12.5px] leading-relaxed text-[#595c60] line-clamp-2">
+                            {article.deck}
+                          </p>
+                        </button>
+                      </div>
+                      <div className="mt-2.5 flex items-center gap-2 text-[11px] text-[#767a80]">
+                        <span className="font-semibold text-[#151617]">{article.league}</span>
+                        <span aria-hidden="true">·</span>
+                        <span>{article.publishedAgo}</span>
+                        <span aria-hidden="true">·</span>
+                        <span>{article.readTime}</span>
                       </div>
                     </article>
                   );

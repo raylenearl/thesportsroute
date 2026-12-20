@@ -12,7 +12,7 @@ interface EditorialVisualProps {
 
 const GRAPHIC_META: Record<
   string,
-  { bg: string; accent: string; bigStat: string; statLabel: string; venue: string }
+  { bg: string; accent: string; bigStat: string; statLabel: string; venue: string; logoCode?: string }
 > = {
   'hero-padres': {
     bg: 'linear-gradient(135deg, #1b1610 0%, #2f241d 55%, #4a3518 100%)',
@@ -154,6 +154,70 @@ const GRAPHIC_META: Record<
     statLabel: 'Miramar Jets & SD City Knights Pace PCAC',
     venue: 'Hourglass / Harry West',
   },
+  'nat-nfl-bills': {
+    bg: 'linear-gradient(135deg, #001947 0%, #00338d 58%, #9d1227 100%)',
+    accent: '#ffffff',
+    bigStat: '34-28',
+    statLabel: 'Bills 12-2 · AFC East Champs · Allen 4 TD',
+    venue: 'Highmark Stadium',
+    logoCode: 'BUF',
+  },
+  'nat-nfl-seahawks': {
+    bg: 'linear-gradient(135deg, #001428 0%, #002244 60%, #2d6a2e 100%)',
+    accent: '#69be28',
+    bigStat: '25-17',
+    statLabel: 'Seahawks 9-5 · JSN 14th Receiving TD',
+    venue: 'Philadelphia, PA',
+    logoCode: 'SEA',
+  },
+  'nat-cfp-playoff': {
+    bg: 'linear-gradient(135deg, #3c1800 0%, #bf5700 55%, #1c1008 100%)',
+    accent: '#ffffff',
+    bigStat: '44-18',
+    statLabel: 'CFP Round 1 · Texas, Miami, Iowa & BYU Advance',
+    venue: 'CFP Quarterfinals',
+    logoCode: 'TEX',
+  },
+  'nat-nba-lakers': {
+    bg: 'linear-gradient(135deg, #250f3d 0%, #552583 60%, #1a0d2e 100%)',
+    accent: '#fdb927',
+    bigStat: '22-6',
+    statLabel: 'Lakers Top Nuggets 114-106 on Road',
+    venue: 'Ball Arena',
+    logoCode: 'LAL',
+  },
+  'nat-nhl-oilers': {
+    bg: 'linear-gradient(135deg, #03152e 0%, #041e42 58%, #a63400 100%)',
+    accent: '#ff4c00',
+    bigStat: '3-2 OT',
+    statLabel: 'McDavid OT Winner · Celebrini 12-Game Streak',
+    venue: 'Salt Lake City',
+    logoCode: 'EDM',
+  },
+  'nat-mlb-brewers': {
+    bg: 'linear-gradient(135deg, #0a1830 0%, #12284b 58%, #1e3b68 100%)',
+    accent: '#ffc52f',
+    bigStat: '4-1 WS',
+    statLabel: 'Brewers Champs · MLB Lockout Freezes Deals',
+    venue: 'MLB Offseason',
+    logoCode: 'MIL',
+  },
+  'nat-wnba-valkyries': {
+    bg: 'linear-gradient(135deg, #1b1026 0%, #4b2d69 58%, #151019 100%)',
+    accent: '#b896d4',
+    bigStat: '68-63',
+    statLabel: 'Valkyries 2026 Champs · Gabby Williams MVP',
+    venue: 'Chase Center',
+    logoCode: 'GSV',
+  },
+  'nat-epl-liverpool': {
+    bg: 'linear-gradient(135deg, #420611 0%, #990c24 58%, #c8102e 100%)',
+    accent: '#f6eb61',
+    bigStat: '2-1 FT',
+    statLabel: 'Gakpo Brace (37’, 83’) Beats Spurs',
+    venue: 'Anfield',
+    logoCode: 'LIV',
+  },
 };
 
 export function EditorialVisual({
@@ -163,7 +227,6 @@ export function EditorialVisual({
   compact = false,
 }: EditorialVisualProps) {
   const [logoFailed, setLogoFailed] = useState(false);
-  const logoSrc = getTeamLogoSrc(team?.id);
 
   const meta = GRAPHIC_META[article.visualKey] ?? {
     bg: `linear-gradient(135deg, ${team?.primaryColor ?? '#1f2328'} 0%, #111315 100%)`,
@@ -172,6 +235,8 @@ export function EditorialVisual({
     statLabel: team?.standing ?? 'San Diego Sports',
     venue: team?.venueName ?? 'San Diego, CA',
   };
+
+  const logoSrc = getTeamLogoSrc(team?.id, meta.logoCode, article.league);
 
   const isLeadHero = article.isLead && !compact;
 

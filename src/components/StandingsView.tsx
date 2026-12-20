@@ -6,7 +6,7 @@ interface StandingsViewProps {
   onSelectTeam: (teamId: TeamId) => void;
 }
 
-type GroupFilter = 'all' | 'pro' | 'college' | 'arena';
+type GroupFilter = 'all' | 'pro' | 'college' | 'arena' | 'national';
 
 export function StandingsView({ standings, onSelectTeam }: StandingsViewProps) {
   const [filter, setFilter] = useState<GroupFilter>('all');
@@ -19,19 +19,20 @@ export function StandingsView({ standings, onSelectTeam }: StandingsViewProps) {
       <div className="espn-card p-5 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
           <h1 className="text-3xl font-bold tracking-tight text-[#151617]">
-            San Diego League Standings
+            League Standings
           </h1>
           <p className="text-sm text-[#595c60] mt-1">
-            Every league featuring a San Diego team, with local clubs highlighted inside their conference tables.
+            San Diego teams highlighted inside their conference tables, plus NFL and NBA league leaders.
           </p>
         </div>
 
         <div className="flex flex-wrap gap-1.5">
           {([
             { id: 'all', label: 'All Leagues' },
-            { id: 'pro', label: 'Pro' },
-            { id: 'college', label: 'College' },
+            { id: 'pro', label: 'SD Pro' },
+            { id: 'college', label: 'SD College' },
             { id: 'arena', label: 'Arena & Ice' },
+            { id: 'national', label: 'National' },
           ] as const).map((tab) => (
             <button
               key={tab.id}

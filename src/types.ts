@@ -52,7 +52,13 @@ export type LeagueId =
   | 'GLEAGUE'
   | 'IFL'
   | 'WNFC'
-  | 'JUCO';
+  | 'JUCO'
+  | 'NFL'
+  | 'NBA'
+  | 'WNBA'
+  | 'NHL'
+  | 'EPL'
+  | 'CFP';
 
 export type NavTab = 'home' | 'scores' | 'teams' | 'standings' | 'schedule';
 
@@ -167,6 +173,7 @@ export interface Game {
     line: string;
   };
   attendance?: string;
+  scope?: 'local' | 'national';
 }
 
 export type ArticleVisualKey =
@@ -189,7 +196,15 @@ export type ArticleVisualKey =
   | 'graphic-strike-force'
   | 'graphic-rebellion'
   | 'graphic-juco-fb'
-  | 'graphic-juco-mbb';
+  | 'graphic-juco-mbb'
+  | 'nat-nfl-bills'
+  | 'nat-nfl-seahawks'
+  | 'nat-nba-lakers'
+  | 'nat-nhl-oilers'
+  | 'nat-mlb-brewers'
+  | 'nat-wnba-valkyries'
+  | 'nat-cfp-playoff'
+  | 'nat-epl-liverpool';
 
 export interface Article {
   id: string;
@@ -209,6 +224,7 @@ export interface Article {
   body: string[];
   pullQuote?: string;
   keyNumbers?: { label: string; value: string }[];
+  scope?: 'local' | 'national';
 }
 
 export interface StandingsRow {
@@ -225,7 +241,7 @@ export interface StandingsGroup {
   title: string;
   subtitle: string;
   league: Exclude<LeagueId, 'ALL'>;
-  miniGroup: 'pro' | 'college' | 'arena';
+  miniGroup: 'pro' | 'college' | 'arena' | 'national';
   columns: { key: string; label: string; align?: 'left' | 'right' }[];
   rows: StandingsRow[];
 }

@@ -8,6 +8,11 @@ import {
   SD_TEAMS,
   SD_VENUES,
 } from './data/sdSportsData';
+import {
+  NATIONAL_ARTICLES,
+  NATIONAL_GAMES,
+  NATIONAL_STANDINGS,
+} from './data/nationalSportsData';
 import type {
   Article,
   Game,
@@ -46,7 +51,8 @@ export default function App() {
   const [activeTab, setActiveTab] = useState<NavTab>('home');
   const [selectedTeamId, setSelectedTeamId] = useState<TeamId | null>(null);
   const [homeCategory, setHomeCategory] = useState<SportCategory>('all');
-  const [scoreboardLeague, setScoreboardLeague] = useState<LeagueId>('ALL');
+  const [scoreboardLeague, setScoreboardLeague] = useState<string>('ALL');
+  const [scoresScope, setScoresScope] = useState<'local' | 'national' | 'all'>('local');
   const [scheduleVenue, setScheduleVenue] = useState<string>('ALL');
 
   const [followedIds, setFollowedIds] = useState<TeamId[]>(() =>
@@ -80,10 +86,20 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
 
-  const scoreboardGames = useMemo(
-    () => filterGames(SD_GAMES, { league: scoreboardLeague }),
-    [scoreboardLeague]
-  );
+  const allArticles = useMemo(() => [...SD_ARTICLES, ...NATIONAL_ARTICLES], []);
+  const allGames = useMemo(() => [...SD_GAMES, ...NATIONAL_GAMES], []);
+  const allStandings = useMemo(() => [...SD_STANDINGS, ...NATIONAL_STANDINGS], []);
+
+  const scoreboardGames = useMemo(() => {
+    if (scoreboardLeague === 'NATIONAL') return NATIONAL_GAMES;
+    if (scoreboardLeague === 'NAT_MLB') {
+      return NATIONAL_GAMES.filter((g) => g.league === 'MLB');
+    }
+    if (['NFL', 'NBA', 'NHL', 'WNBA', 'CFP', 'EPL'].includes(scoreboardLeague)) {
+      return NATIONAL_GAMES.filter((g) => g.league === scoreboardLeague);
+    }
+    return filterGames(SD_GAMES, { league: scoreboardLeague as LeagueId });
+  }, [scoreboardLeague]);
 
   const homeArticles = useMemo(
     () => filterArticles(SD_ARTICLES, { category: homeCategory }),
@@ -147,9 +163,14 @@ export default function App() {
   };
 
   const relatedArticles = useMemo(
-    () => (activeArticle ? getRelatedArticles(SD_ARTICLES, activeArticle, 3) : []),
-    [activeArticle]
+    () => (activeArticle ? getRelatedArticles(allArticles, activeArticle, 3) : []),
+    [activeArticle, allArticles]
   );
+
+  const handleOpenScores = (scope: 'local' | 'national' | 'all' = 'local') => {
+    setScoresScope(scope);
+    handleSelectNavTab('scores');
+  };
 
   return (
     <div className="min-h-screen w-full overflow-x-clip flex flex-col bg-[#edeef0] text-[#151617]">
@@ -158,7 +179,7 @@ export default function App() {
         leagueFilter={scoreboardLeague}
         onLeagueFilterChange={setScoreboardLeague}
         onSelectGame={setActiveGame}
-        onOpenScores={() => handleSelectNavTab('scores')}
+        onOpenScores={handleOpenScores}
       />
 
       <TopNav
@@ -214,6 +235,7 @@ export default function App() {
 
             <HomeFeed
               articles={homeArticles}
+              nationalArticles={NATIONAL_ARTICLES}
               teams={SD_TEAMS}
               liveGames={liveGames}
               tonightGames={tonightGames}
@@ -225,22 +247,27 @@ export default function App() {
               onToggleSave={handleToggleSave}
               onSelectTeam={handleSelectTeam}
               onSelectGame={setActiveGame}
+              onOpenNationalScores={() => handleOpenScores('national')}
             />
 
             <RightRail
               articles={SD_ARTICLES}
               standings={SD_STANDINGS}
               upcomingGames={upcomingGames}
+              nationalGames={NATIONAL_GAMES}
               onSelectArticle={setActiveArticle}
               onSelectGame={setActiveGame}
               onSelectTeam={handleSelectTeam}
               onOpenStandings={() => handleSelectNavTab('standings')}
               onOpenSchedule={() => handleSelectNavTab('schedule')}
+              onOpenNationalScores={() => handleOpenScores('national')}
             />
           </div>
         ) : activeTab === 'scores' ? (
           <ScoresView
             games={SD_GAMES}
+            nationalGames={NATIONAL_GAMES}
+            initialScope={scoresScope}
             onSelectGame={setActiveGame}
             onSelectTeam={handleSelectTeam}
           />
@@ -253,7 +280,7 @@ export default function App() {
           />
         ) : activeTab === 'standings' ? (
           <StandingsView
-            standings={SD_STANDINGS}
+            standings={allStandings}
             onSelectTeam={handleSelectTeam}
           />
         ) : (
@@ -276,7 +303,7 @@ export default function App() {
               <span className="text-white">ROUTE</span>
             </div>
             <p className="mt-2 text-xs text-[#a6abb1] max-w-md">
-              Filtered exclusively for pro and college teams calling San Diego County, California home — from Petco Park and Snapdragon Stadium to Viejas Arena, Pechanga Arena, and Frontwave Arena.
+              Built for San Diego County first — covering all {SD_TEAMS.length} local pro and college teams alongside major NFL, MLB, NBA, WNBA, NHL, CFP, and Premier League scores and stories.
             </p>
           </div>
 
@@ -337,7 +364,7 @@ export default function App() {
         <div className="border-t border-white/10">
           <div className="max-w-[1440px] mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#8e939a]">
             <span>© 2026 The Sports Route</span>
-            <span>All {SD_TEAMS.length} San Diego Teams · Updated Dec 19, 2026 (Final)</span>
+            <span>All {SD_TEAMS.length} San Diego Teams + Major Leagues · Updated Dec 20, 2026</span>
           </div>
         </div>
       </footer>
@@ -367,8 +394,8 @@ export default function App() {
       {searchOpen && (
         <SearchModal
           teams={SD_TEAMS}
-          articles={SD_ARTICLES}
-          games={SD_GAMES}
+          articles={allArticles}
+          games={allGames}
           venues={SD_VENUES}
           onSelectTeam={handleSelectTeam}
           onSelectArticle={setActiveArticle}
@@ -381,7 +408,7 @@ export default function App() {
       {myTeamsOpen && (
         <MyTeamsModal
           teams={SD_TEAMS}
-          articles={SD_ARTICLES}
+          articles={allArticles}
           followedIds={followedIds}
           savedIds={savedIds}
           onToggleFollow={handleToggleFollow}

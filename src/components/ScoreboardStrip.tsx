@@ -6,13 +6,13 @@ import { TeamLogo } from './TeamLogo';
 
 interface ScoreboardStripProps {
   games: Game[];
-  leagueFilter: LeagueId;
-  onLeagueFilterChange: (league: LeagueId) => void;
+  leagueFilter: string;
+  onLeagueFilterChange: (league: string) => void;
   onSelectGame: (game: Game) => void;
-  onOpenScores: () => void;
+  onOpenScores: (scope?: 'local' | 'national' | 'all') => void;
 }
 
-const LEAGUE_OPTIONS: { value: LeagueId; label: string }[] = [
+const LOCAL_OPTIONS: { value: string; label: string }[] = [
   { value: 'ALL', label: 'All SD Teams' },
   { value: 'MLB', label: 'MLB · Padres' },
   { value: 'MLS', label: 'MLS · SDFC' },
@@ -27,6 +27,17 @@ const LEAGUE_OPTIONS: { value: LeagueId; label: string }[] = [
   { value: 'IFL', label: 'IFL · Strike Force' },
   { value: 'WNFC', label: 'WNFC · Rebellion' },
   { value: 'JUCO', label: '3C2A · SD JuCo' },
+];
+
+const NATIONAL_OPTIONS: { value: string; label: string }[] = [
+  { value: 'NATIONAL', label: 'All Major Sports' },
+  { value: 'NFL', label: 'NFL' },
+  { value: 'NBA', label: 'NBA' },
+  { value: 'NHL', label: 'NHL' },
+  { value: 'CFP', label: 'CFP Playoff' },
+  { value: 'WNBA', label: 'WNBA' },
+  { value: 'NAT_MLB', label: 'MLB · Around League' },
+  { value: 'EPL', label: 'Premier League' },
 ];
 
 export function ScoreboardStrip({
@@ -56,18 +67,30 @@ export function ScoreboardStrip({
           <select
             id="sd-league-select"
             value={leagueFilter}
-            onChange={(e) => onLeagueFilterChange(e.target.value as LeagueId)}
+            onChange={(e) => onLeagueFilterChange(e.target.value)}
             className="text-xs font-semibold text-[#151617] bg-white border border-[#dcdee0] rounded px-2 py-1.5 focus:outline-none focus:ring-2 focus:ring-[#cc0000]/30 cursor-pointer"
           >
-            {LEAGUE_OPTIONS.map((opt) => (
-              <option key={opt.value} value={opt.value}>
-                {opt.label}
-              </option>
-            ))}
+            <optgroup label="San Diego Local">
+              {LOCAL_OPTIONS.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.label}
+                </option>
+              ))}
+            </optgroup>
+            <optgroup label="Around Sports">
+              {NATIONAL_OPTIONS.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.label}
+                </option>
+              ))}
+            </optgroup>
           </select>
           <button
             type="button"
-            onClick={onOpenScores}
+            onClick={() => {
+              const isNational = NATIONAL_OPTIONS.some((o) => o.value === leagueFilter);
+              onOpenScores(isNational ? 'national' : 'local');
+            }}
             className="text-[11px] font-semibold text-[#cc0000] hover:underline text-left px-0.5 cursor-pointer whitespace-nowrap"
           >
             Full Scoreboard
@@ -132,6 +155,7 @@ export function ScoreboardStrip({
                           teamId={game.away.teamId}
                           code={game.away.code}
                           color={game.away.color}
+                          league={game.league}
                           size="xs"
                         />
                         <span
@@ -153,6 +177,7 @@ export function ScoreboardStrip({
                           teamId={game.home.teamId}
                           code={game.home.code}
                           color={game.home.color}
+                          league={game.league}
                           size="xs"
                         />
                         <span
